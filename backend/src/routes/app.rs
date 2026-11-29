@@ -44,6 +44,9 @@ async fn render_page(file: &str, private: bool, vars: &[(&str, &str)]) -> Respon
         .replace("{{CLEA_VERSION}}", env!("CARGO_PKG_VERSION"));
 
     // style-src-attr keeps inline style="..." attributes working: they cannot run code.
+    // Trusted Types : le navigateur refuse innerHTML, eval et consorts, et aucune politique
+    // ne peut être créée pour les réautoriser. Les pages construisent leur contenu avec
+    // createElement/textContent. Un navigateur qui ne connaît pas ces règles les ignore.
     let csp = format!(
         "default-src 'self'; \
          script-src 'nonce-{nonce}'; \
@@ -56,7 +59,9 @@ async fn render_page(file: &str, private: bool, vars: &[(&str, &str)]) -> Respon
          object-src 'none'; \
          base-uri 'none'; \
          form-action 'self'; \
-         frame-ancestors 'none'"
+         frame-ancestors 'none'; \
+         require-trusted-types-for 'script'; \
+         trusted-types 'none'"
     );
 
     let mut res = Html(html).into_response();
@@ -216,12 +221,29 @@ pub async fn backups_page(State(state): State<AppState>, headers: HeaderMap) -> 
     manager_page(&state, &headers, "sauvegardes.html").await
 }
 
+/// Script de la notification « clé de secours recréée ». Seule la propriétaire peut lire
+/// /api/recovery-key : pour les autres rôles, le serveur retire la balise de la page, ce qui
+/// évite une requête refusée (403) à chaque page.
+const RECOVERY_NOTICE_TAG: &str = r#"<script src="/js/recovery-notice.js"></script>"#;
+
 /// Pages for owners and admins only: a member is sent back to the dashboard.
 async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Response {
     match get_role(state, headers).await {
         None => Redirect::to("/login").into_response(),
         Some(role) if role == "member" => Redirect::to("/app").into_response(),
-        _ => render_page(file, true, &[("{{TEAM_HIDDEN}}", "")]).await,
+        Some(role) => {
+            let notice = if role == "owner" {
+                RECOVERY_NOTICE_TAG
+            } else {
+                ""
+            };
+            render_page(
+                file,
+                true,
+                &[("{{TEAM_HIDDEN}}", ""), (RECOVERY_NOTICE_TAG, notice)],
+            )
+            .await
+        }
     }
 }
 
@@ -231,7 +253,20 @@ async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
     };
     // Members cannot manage the team: its sidebar link stays hidden for them
     let team_hidden = if role == "member" { " hidden" } else { "" };
-    render_page(file, true, &[("{{TEAM_HIDDEN}}", team_hidden)]).await
+    let notice = if role == "owner" {
+        RECOVERY_NOTICE_TAG
+    } else {
+        ""
+    };
+    render_page(
+        file,
+        true,
+        &[
+            ("{{TEAM_HIDDEN}}", team_hidden),
+            (RECOVERY_NOTICE_TAG, notice),
+        ],
+    )
+    .await
 }
 
 async fn get_role(state: &AppState, headers: &HeaderMap) -> Option<String> {

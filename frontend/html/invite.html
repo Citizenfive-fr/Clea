@@ -71,8 +71,10 @@
     const token  = params.get('token');
 
     function showInvalid(msg) {
-      document.getElementById('invite-card').innerHTML =
-        `<div class="invalid-wrap">${msg}</div>`;
+      const wrap = document.createElement('div');
+      wrap.className = 'invalid-wrap';
+      wrap.textContent = msg;
+      document.getElementById('invite-card').replaceChildren(wrap);
     }
 
     if (!token) {

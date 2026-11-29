@@ -253,8 +253,13 @@
   </div>
 
   <script>
-    function escHtml(str) {
-      return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Construit un élément : les attributs passent par setAttribute et le texte par des nœuds
+    // texte, donc une donnée de l'API ne peut jamais devenir du HTML
+    function el(tag, attrs = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+      node.append(...children.filter(c => c !== null));
+      return node;
     }
 
     // --- Backups ---
@@ -301,7 +306,7 @@
         : b.problems.length ? 'problème détecté' : 'toutes bonnes';
       const problems = $('backup-problems');
       problems.hidden = !b.problems.length;
-      problems.innerHTML = b.problems.map(p => `<li>${escHtml(p)}</li>`).join('');
+      problems.replaceChildren(...b.problems.map(p => el('li', {}, String(p))));
 
       $('backup-settings').hidden = !b.can_manage;
       $('backup-replace').hidden = !b.can_manage;
@@ -313,19 +318,22 @@
       $('backup-week-day').value = String(b.week_day);
       toggleScheduleDay();
 
-      $('backup-rows').innerHTML = b.backups.length
-        ? b.backups.map(r => `
-          <tr>
-            <td>${escHtml(formatDate(r.at))}</td>
-            <td>${escHtml(formatSize(r.size))}</td>
-            <td>${b.can_manage
-              ? `<span class="row-links">
-                  <a href="/api/backups/files/${encodeURIComponent(r.file)}" download>Télécharger<span class="sr-only"> la sauvegarde du ${escHtml(formatDate(r.at))}</span></a>
-                  <a href="/api/backups/files/${encodeURIComponent(r.file)}.sha256" download>Empreinte<span class="sr-only"> de la sauvegarde du ${escHtml(formatDate(r.at))}</span></a>
-                </span>`
-              : ''}</td>
-          </tr>`).join('')
-        : '<tr><td colspan="3" style="color:var(--soft-fg)">Aucune sauvegarde pour le moment.</td></tr>';
+      const fileLink = (href, label, hidden) =>
+        el('a', { href, download: '' }, label, el('span', { class: 'sr-only' }, hidden));
+      $('backup-rows').replaceChildren(...(b.backups.length
+        ? b.backups.map(r => {
+          const date = formatDate(r.at);
+          const file = `/api/backups/files/${encodeURIComponent(r.file)}`;
+          return el('tr', {},
+            el('td', {}, date),
+            el('td', {}, formatSize(r.size)),
+            el('td', {}, b.can_manage
+              ? el('span', { class: 'row-links' },
+                fileLink(file, 'Télécharger', ` la sauvegarde du ${date}`),
+                fileLink(`${file}.sha256`, 'Empreinte', ` de la sauvegarde du ${date}`))
+              : null));
+        })
+        : [el('tr', {}, el('td', { colspan: '3', style: 'color:var(--soft-fg)' }, 'Aucune sauvegarde pour le moment.'))]));
     }
 
     async function runBackup() {

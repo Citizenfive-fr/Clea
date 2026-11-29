@@ -88,7 +88,13 @@
     .track-btn:focus-visible { outline: 2px solid var(--brand-cyan); outline-offset: 2px; }
 
     .state-msg { color: var(--soft-fg); font-size: 0.875rem; padding: 0.5rem 0; }
-    @media (prefers-reduced-motion: reduce) { .filter-btn, .track-btn { transition: none; } }
+    /* Les articles arrivent un par un, comme les traces du sentier (délai posé par le script) */
+    .period__title, .entry { animation: news-in 0.4s ease-out both; }
+    @keyframes news-in { from { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .filter-btn, .track-btn { transition: none; }
+      .period__title, .entry { animation: none; }
+    }
   </style>
 </head>
 <body>
@@ -180,18 +186,51 @@
     const favoritesByLink = new Map();
     const list = document.getElementById('news-list');
 
-    // Same fox track as the "Comprendre le RGPD" trail
-    const TRACK_ICON = '<svg width="14" height="16" viewBox="-5 -7 10 13" aria-hidden="true"><ellipse cx="-1.15" cy="-3.1" rx="0.85" ry="1.9" transform="rotate(-5 -1.15 -3.1)"/><ellipse cx="1.15" cy="-3.1" rx="0.85" ry="1.9" transform="rotate(5 1.15 -3.1)"/><ellipse cx="-2.6" cy="-0.3" rx="0.8" ry="1.35" transform="rotate(-18 -2.6 -0.3)"/><ellipse cx="2.6" cy="-0.3" rx="0.8" ry="1.35" transform="rotate(18 2.6 -0.3)"/><path d="M -1.6 3.9 Q -1.75 2.25 0 1.95 Q 1.75 2.25 1.6 3.9 Q 0 4.55 -1.6 3.9 Z"/></svg>';
+    // Construit un élément : les attributs passent par setAttribute et le texte par des nœuds
+    // texte, donc une donnée de l'API ne peut jamais devenir du HTML
+    function el(tag, attrs = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+      node.append(...children.filter(c => c !== null && c !== ''));
+      return node;
+    }
 
-    function escHtml(s) {
-      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Seuls les liens https sont mis dans un href (le serveur filtre déjà, on revérifie ici)
+    function safeHref(link) {
+      try {
+        const u = new URL(link);
+        return u.protocol === 'https:' ? u.href : null;
+      } catch {
+        return null;
+      }
+    }
+
+    // Same fox track as the "Comprendre le RGPD" trail
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const TRACK_SHAPES = [
+      ['ellipse', { cx: '-1.15', cy: '-3.1', rx: '0.85', ry: '1.9', transform: 'rotate(-5 -1.15 -3.1)' }],
+      ['ellipse', { cx: '1.15', cy: '-3.1', rx: '0.85', ry: '1.9', transform: 'rotate(5 1.15 -3.1)' }],
+      ['ellipse', { cx: '-2.6', cy: '-0.3', rx: '0.8', ry: '1.35', transform: 'rotate(-18 -2.6 -0.3)' }],
+      ['ellipse', { cx: '2.6', cy: '-0.3', rx: '0.8', ry: '1.35', transform: 'rotate(18 2.6 -0.3)' }],
+      ['path', { d: 'M -1.6 3.9 Q -1.75 2.25 0 1.95 Q 1.75 2.25 1.6 3.9 Q 0 4.55 -1.6 3.9 Z' }],
+    ];
+
+    function trackIcon() {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      for (const [k, v] of Object.entries({ width: '14', height: '16', viewBox: '-5 -7 10 13', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+      for (const [tag, attrs] of TRACK_SHAPES) {
+        const shape = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) shape.setAttribute(k, v);
+        svg.appendChild(shape);
+      }
+      return svg;
     }
 
     // Short status for screen readers, instead of reading the whole list again
     const status = document.getElementById('news-status');
 
     function setMessage(text) {
-      list.innerHTML = `<p class="state-msg">${escHtml(text)}</p>`;
+      list.replaceChildren(el('p', { class: 'state-msg' }, text));
       list.setAttribute('aria-busy', 'false');
       status.textContent = text;
     }
@@ -263,7 +302,7 @@
       const labels = [...new Set(items.flatMap(i => i.labels || []))].sort();
       const group = document.getElementById('label-group');
       const bar = document.getElementById('label-bar');
-      bar.innerHTML = '';
+      bar.replaceChildren();
       group.hidden = labels.length === 0;
       ['', ...labels].forEach(label => {
         const btn = document.createElement('button');
@@ -295,28 +334,27 @@
       return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
     }
 
-    function entryHtml(item, isFavoritesView) {
+    function entryNode(item, isFavoritesView) {
       const dateStr = isFavoritesView ? item.added_at : item.pub_date;
       const date = dateStr ? formatDate(dateStr) : '';
       const kept = isFavoritesView || favoritesByLink.has(item.link);
-      const tags = (item.labels || []).map(l => `<span class="entry__tag">${escHtml(l)}</span>`).join('');
-      return `
-        <li class="entry">
-          <div class="entry__meta">
-            <span class="entry__source">${escHtml(item.source)}</span>
-            ${tags}
-            ${date ? `<span>${isFavoritesView ? 'gardé le ' : ''}${escHtml(date)}</span>` : ''}
-          </div>
-          <a class="entry__title" href="${escHtml(item.link)}" target="_blank" rel="noopener noreferrer">
-            ${escHtml(item.title)}<span class="sr-only"> (nouvel onglet)</span>
-          </a>
-          <div class="entry__foot">
-            <button type="button" class="track-btn" aria-pressed="${kept}" aria-label="Garder l'article : ${escHtml(item.title)}">
-              ${TRACK_ICON}<span class="track-btn__text">${kept ? 'Gardé' : 'Garder'}</span>
-            </button>
-            ${isFavoritesView ? `<span class="entry__by">Trace laissée par ${escHtml(item.added_by)}</span>` : ''}
-          </div>
-        </li>`;
+      const title = String(item.title ?? '');
+      const href = safeHref(item.link);
+      const titleAttrs = href
+        ? { class: 'entry__title', href, target: '_blank', rel: 'noopener noreferrer' }
+        : { class: 'entry__title' };
+      const btn = el('button', { type: 'button', class: 'track-btn', 'aria-pressed': String(kept), 'aria-label': `Garder l'article : ${title}` },
+        trackIcon(), el('span', { class: 'track-btn__text' }, kept ? 'Gardé' : 'Garder'));
+      btn.addEventListener('click', () => toggleFavorite(item, btn));
+      return el('li', { class: 'entry' },
+        el('div', { class: 'entry__meta' },
+          el('span', { class: 'entry__source' }, String(item.source ?? '')),
+          ...(item.labels || []).map(l => el('span', { class: 'entry__tag' }, String(l))),
+          date ? el('span', {}, `${isFavoritesView ? 'gardé le ' : ''}${date}`) : null),
+        el(href ? 'a' : 'span', titleAttrs, title, href ? el('span', { class: 'sr-only' }, ' (nouvel onglet)') : null),
+        el('div', { class: 'entry__foot' },
+          btn,
+          isFavoritesView ? el('span', { class: 'entry__by' }, `Trace laissée par ${item.added_by ?? ''}`) : null));
     }
 
     function renderItems(items, label, isFavoritesView) {
@@ -331,16 +369,14 @@
         if (!groups.has(p)) groups.set(p, []);
         groups.get(p).push(item);
       });
-      list.innerHTML = [...groups].map(([period, entries], i) => `
-        <section class="period" aria-labelledby="period-${i}">
-          <h3 class="label period__title" id="period-${i}">${escHtml(period)}</h3>
-          <ol class="feed">${entries.map(e => entryHtml(e, isFavoritesView)).join('')}</ol>
-        </section>`).join('');
-      // Wire the buttons to their article (same order as the rendered entries)
-      const flat = [...groups.values()].flat();
-      list.querySelectorAll('.track-btn').forEach((btn, i) => {
-        btn.addEventListener('click', () => toggleFavorite(flat[i], btn));
-      });
+      list.replaceChildren(...[...groups].map(([period, entries], i) =>
+        el('section', { class: 'period', 'aria-labelledby': `period-${i}` },
+          el('h3', { class: 'label period__title', id: `period-${i}` }, period),
+          el('ol', { class: 'feed' }, ...entries.map(e => entryNode(e, isFavoritesView))))));
+      // Un titre de période puis ses articles, chacun un peu après le précédent (1,5 s au plus)
+      const steps = [...list.querySelectorAll('.period__title, .entry')];
+      const pace = Math.min(60, 1500 / steps.length);
+      steps.forEach((node, i) => { node.style.animationDelay = `${Math.round(i * pace)}ms`; });
       list.setAttribute('aria-busy', 'false');
       status.textContent = filtered.length > 1 ? `${filtered.length} articles` : '1 article';
     }

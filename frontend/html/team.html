@@ -171,13 +171,31 @@
       })
       .catch(() => window.location.href = '/login');
 
-    function roleBadge(role) {
-      const label = { owner: 'Propriétaire', admin: 'Admin', member: 'Membre' }[role] || role;
-      return `<span class="role-badge role-${escHtml(role)}">${escHtml(label)}</span>`;
+    // Construit un élément : les attributs passent par setAttribute et le texte par des nœuds
+    // texte, donc une donnée de l'API ne peut jamais devenir du HTML
+    function el(tag, attrs = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+      node.append(...children.filter(c => c !== null));
+      return node;
     }
 
-    function escHtml(str) {
-      return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const ROLES = { owner: 'Propriétaire', admin: 'Admin', member: 'Membre' };
+
+    function roleBadge(role) {
+      const known = Object.hasOwn(ROLES, role);
+      return el('span', { class: known ? `role-badge role-${role}` : 'role-badge' }, known ? ROLES[role] : String(role));
+    }
+
+    function actionButton(action, label, extraClass, u) {
+      return el('button', {
+        type: 'button',
+        class: `btn btn--ghost${extraClass}`,
+        style: 'font-size:0.8rem;padding:0.25rem 0.6rem',
+        'data-action': action,
+        'data-id': String(u.id),
+        'data-email': String(u.email),
+      }, label);
     }
 
     function canDelete(target) {
@@ -194,25 +212,23 @@
         .then(users => {
           const tbody = document.getElementById('users-body');
           if (!users.length) {
-            tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted-fg);text-align:center;padding:2rem">Aucun membre</td></tr>';
+            tbody.replaceChildren(el('tr', {},
+              el('td', { colspan: '4', style: 'color:var(--muted-fg);text-align:center;padding:2rem' }, 'Aucun membre')));
             return;
           }
-          tbody.innerHTML = users.map(u => `
-            <tr>
-              <td>
-                ${u.username ? `<span class="user-name">${escHtml(u.username)}</span>` : ''}
-                <span class="user-email">${escHtml(u.email)}</span>
-              </td>
-              <td>${roleBadge(u.role)}</td>
-              <td><span class="status ${u.is_active ? 'status--on' : 'status--off'}">${u.is_active ? 'Actif' : 'Inactif'}</span></td>
-              <td>
-                <div class="row-actions">
-                ${canDelete(u) ? `<button class="btn btn--ghost" style="font-size:0.8rem;padding:0.25rem 0.6rem" data-action="logoutUser" data-id="${escHtml(u.id)}" data-email="${escHtml(u.email)}">Déconnecter</button>` : ''}
-                ${canDelete(u) ? `<button class="btn btn--ghost btn-danger" style="font-size:0.8rem;padding:0.25rem 0.6rem" data-action="deleteUser" data-id="${escHtml(u.id)}" data-email="${escHtml(u.email)}">Supprimer</button>` : ''}
-                </div>
-              </td>
-            </tr>
-          `).join('');
+          tbody.replaceChildren(...users.map(u => {
+            const manageable = canDelete(u);
+            return el('tr', {},
+              el('td', {},
+                u.username ? el('span', { class: 'user-name' }, String(u.username)) : null,
+                el('span', { class: 'user-email' }, String(u.email))),
+              el('td', {}, roleBadge(u.role)),
+              el('td', {}, el('span', { class: `status ${u.is_active ? 'status--on' : 'status--off'}` }, u.is_active ? 'Actif' : 'Inactif')),
+              el('td', {},
+                el('div', { class: 'row-actions' },
+                  manageable ? actionButton('logoutUser', 'Déconnecter', '', u) : null,
+                  manageable ? actionButton('deleteUser', 'Supprimer', ' btn-danger', u) : null)));
+          }));
         });
     }
 

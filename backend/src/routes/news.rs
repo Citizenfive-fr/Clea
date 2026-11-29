@@ -53,6 +53,28 @@ const MAX_LINK_LEN: usize = 2048;
 const MAX_TITLE_CHARS: usize = 500;
 const MAX_FAVORITES_PER_ORG: i64 = 500;
 
+/// Lien qu'on peut mettre dans un href sans risque : https avec un hôte, longueur bornée.
+fn is_safe_link(link: &str) -> bool {
+    link.len() <= MAX_LINK_LEN
+        && reqwest::Url::parse(link).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_safe_link;
+
+    #[test]
+    fn safe_link_accepts_only_https() {
+        assert!(is_safe_link("https://www.cnil.fr/fr/actualite"));
+        assert!(!is_safe_link("javascript:alert(1)"));
+        assert!(!is_safe_link("JavaScript:alert(1)"));
+        assert!(!is_safe_link("data:text/html,<script>alert(1)</script>"));
+        assert!(!is_safe_link("http://www.cnil.fr/"));
+        assert!(!is_safe_link(""));
+        assert!(!is_safe_link(&format!("https://a.fr/{}", "x".repeat(2048))));
+    }
+}
+
 const LABEL_RULES: &[(&str, &[&str])] = &[
     (
         "Sanction",
@@ -200,9 +222,7 @@ pub async fn add_favorite(
     Json(body): Json<AddFavorite>,
 ) -> Result<StatusCode, AppError> {
     let link = body.link.trim();
-    let valid_link = link.len() <= MAX_LINK_LEN
-        && reqwest::Url::parse(link).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some());
-    if !valid_link {
+    if !is_safe_link(link) {
         return Err(AppError::BadRequest("Lien invalide (https requis)".into()));
     }
     let title = body.title.trim();
@@ -302,13 +322,16 @@ async fn fetch_feed(
     Ok(channel
         .items()
         .iter()
+        // Un lien venant d'un flux n'est jamais sûr : on écarte tout ce qui n'est pas https
+        // (javascript:, data:, etc.), comme pour les favoris
+        .filter(|item| item.link().is_some_and(|l| is_safe_link(l.trim())))
         .take(FETCH_LIMIT)
         .map(|item| {
             let title = item.title().unwrap_or("Sans titre").to_string();
             let labels = assign_labels(&title);
             NewsItem {
                 title,
-                link: item.link().unwrap_or("").to_string(),
+                link: item.link().unwrap_or("").trim().to_string(),
                 pub_date: item.pub_date().map(|d| d.to_string()),
                 source: source.to_string(),
                 labels,
