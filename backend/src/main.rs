@@ -6,6 +6,7 @@ mod config;
 mod console;
 mod error;
 mod keys;
+mod org_settings;
 mod password;
 mod ratelimit;
 mod recovery;
@@ -100,6 +101,7 @@ async fn main() {
 
 async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
     keys::check_org_keys(&db, &config.master_key).await?;
+    org_settings::encrypt_plain_fields(&db, &config.master_key).await?;
     // Kept until the server stops: tells the host commands that Cléa is running
     let _server_lock = commands::hold_server_lock(&db).await;
 

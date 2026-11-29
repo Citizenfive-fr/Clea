@@ -212,7 +212,7 @@ pub async fn change_password(
 
     let mut tx = state.db.begin().await?;
 
-    sqlx::query("UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2")
+    sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
         .bind(&new_hash)
         .bind(session.user_id)
         .execute(&mut *tx)
@@ -312,7 +312,7 @@ pub async fn update_username(
         ));
     }
 
-    sqlx::query("UPDATE users SET username = $1, updated_at = now() WHERE id = $2")
+    sqlx::query("UPDATE users SET username = $1 WHERE id = $2")
         .bind(&username)
         .bind(session.user_id)
         .execute(&state.db)

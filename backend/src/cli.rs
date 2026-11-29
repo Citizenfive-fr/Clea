@@ -94,6 +94,13 @@ pub struct Renewed {
     pub new_recovery_key: Zeroizing<String>,
 }
 
+/// Nom de l'organisation à afficher : déchiffré avec sa clé (ou tel quel, s'il date
+/// d'avant le chiffrement).
+fn readable_name(key: &keys::OrgKey, id: Uuid, stored: String) -> String {
+    crate::org_settings::open(key, id, crate::org_settings::NAME, &stored)
+        .unwrap_or_else(|_| "(nom illisible)".to_string())
+}
+
 /// `clea recover`: reopens the organization key with the recovery key and locks it again
 /// with the master key from the configuration (the new one).
 ///
@@ -149,7 +156,7 @@ pub async fn recover(
         .map_err(db_error)?;
         audit(&mut tx, id, "master_key.recovered").await?;
         recovered.push(Renewed {
-            name: row.get("name"),
+            name: readable_name(&key, id, row.get("name")),
             new_recovery_key: new_recovery.secret_display,
         });
     }
@@ -199,7 +206,7 @@ pub async fn new_recovery_key(db: &PgPool, master_key: &str) -> Result<Vec<Renew
         .map_err(db_error)?;
         audit(&mut tx, id, "recovery_key.recreated_by_host").await?;
         renewed.push(Renewed {
-            name: row.get("name"),
+            name: readable_name(&key, id, row.get("name")),
             new_recovery_key: new_recovery.secret_display,
         });
     }
@@ -299,7 +306,7 @@ pub fn read_key_input(path: &str, what: &str) -> Result<Zeroizing<String>, Strin
     Ok(content)
 }
 
-fn message(e: AppError) -> String {
+pub fn message(e: AppError) -> String {
     match e {
         AppError::BadRequest(m)
         | AppError::Unauthorized(m)

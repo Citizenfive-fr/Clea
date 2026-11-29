@@ -13,33 +13,52 @@ use crate::{
     audit,
     config::{INVITATION_HOURS, SESSION_HOURS},
     error::AppError,
+    keys, org_settings,
     session::AuthSession,
     state::AppState,
     validation,
 };
 
+/// Durée choisie par l'organisation (champ chiffré), si elle est dans les bornes.
+async fn stored_hours(
+    state: &AppState,
+    org_id: Uuid,
+    field: &str,
+    range: &std::ops::RangeInclusive<i64>,
+) -> Result<Option<i64>, AppError> {
+    // Safe : `field` vient des constantes de org_settings, jamais d'une saisie
+    let stored: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {field} FROM organizations WHERE id = $1"
+    )))
+    .bind(org_id)
+    .fetch_one(&state.db)
+    .await?;
+    let key = keys::org_key(state, org_id).await?;
+    Ok(
+        org_settings::open_hours(&key, org_id, field, stored.as_deref())?
+            .filter(|h| range.contains(h)),
+    )
+}
+
 /// Durée des nouvelles sessions de l'organisation : son réglage, sinon celui du serveur.
 pub async fn session_hours(state: &AppState, org_id: Uuid) -> Result<i64, AppError> {
-    let hours: Option<i32> =
-        sqlx::query_scalar("SELECT session_hours FROM organizations WHERE id = $1")
-            .bind(org_id)
-            .fetch_one(&state.db)
-            .await?;
-    Ok(hours
-        .map(i64::from)
-        .unwrap_or(state.config.session_duration_hours))
+    Ok(
+        stored_hours(state, org_id, org_settings::SESSION_HOURS, &SESSION_HOURS)
+            .await?
+            .unwrap_or(state.config.session_duration_hours),
+    )
 }
 
 /// Durée des nouvelles invitations de l'organisation : son réglage, sinon celui du serveur.
 pub async fn invitation_hours(state: &AppState, org_id: Uuid) -> Result<i64, AppError> {
-    let hours: Option<i32> =
-        sqlx::query_scalar("SELECT invitation_hours FROM organizations WHERE id = $1")
-            .bind(org_id)
-            .fetch_one(&state.db)
-            .await?;
-    Ok(hours
-        .map(i64::from)
-        .unwrap_or(state.config.invitation_duration_hours))
+    Ok(stored_hours(
+        state,
+        org_id,
+        org_settings::INVITATION_HOURS,
+        &INVITATION_HOURS,
+    )
+    .await?
+    .unwrap_or(state.config.invitation_duration_hours))
 }
 
 /// GET /api/organization
@@ -74,13 +93,34 @@ pub async fn get(
         .fetch_one(&state.db)
         .await?;
 
+    let key = keys::org_key(&state, session.org_id).await?;
+    let org_id = session.org_id;
+    let name = org_settings::open(
+        &key,
+        org_id,
+        org_settings::NAME,
+        &org.get::<String, _>("name"),
+    )?;
+    let session_hours = org_settings::open_hours(
+        &key,
+        org_id,
+        org_settings::SESSION_HOURS,
+        org.get::<Option<String>, _>("session_hours").as_deref(),
+    )?;
+    let invitation_hours = org_settings::open_hours(
+        &key,
+        org_id,
+        org_settings::INVITATION_HOURS,
+        org.get::<Option<String>, _>("invitation_hours").as_deref(),
+    )?;
+
     Ok(Json(json!({
         "can_edit": session.role == "owner",
         "my_2fa": my_2fa,
-        "name": org.get::<String, _>("name"),
+        "name": name,
         "require_2fa": org.get::<bool, _>("require_2fa"),
-        "session_hours": org.get::<Option<i32>, _>("session_hours"),
-        "invitation_hours": org.get::<Option<i32>, _>("invitation_hours"),
+        "session_hours": session_hours,
+        "invitation_hours": invitation_hours,
         "server": {
             "session_hours": state.config.session_duration_hours,
             "invitation_hours": state.config.invitation_duration_hours,
@@ -110,10 +150,10 @@ fn check_hours(
     value: Option<i64>,
     range: &std::ops::RangeInclusive<i64>,
     what: &str,
-) -> Result<Option<i32>, AppError> {
+) -> Result<Option<i64>, AppError> {
     match value {
         None => Ok(None),
-        Some(h) if range.contains(&h) => Ok(i32::try_from(h).ok()),
+        Some(h) if range.contains(&h) => Ok(Some(h)),
         Some(_) => Err(AppError::BadRequest(format!(
             "{what} : entre {} et {} heures",
             range.start(),
@@ -154,12 +194,24 @@ pub async fn update(
         }
     }
 
+    // Nom et durées chiffrés avec la clé de l'organisation
+    let org_id = session.org_id;
+    let key = keys::org_key(&state, org_id).await?;
+    let seal_hours = |field: &str, hours: Option<i64>| {
+        hours
+            .map(|h| org_settings::seal(&key, org_id, field, &h.to_string()))
+            .transpose()
+    };
+    let name = org_settings::seal(&key, org_id, org_settings::NAME, &name)?;
+    let session_hours = seal_hours(org_settings::SESSION_HOURS, session_hours)?;
+    let invitation_hours = seal_hours(org_settings::INVITATION_HOURS, invitation_hours)?;
+
     sqlx::query(
         "UPDATE organizations
          SET name = $2, require_2fa = $3, session_hours = $4, invitation_hours = $5
          WHERE id = $1",
     )
-    .bind(session.org_id)
+    .bind(org_id)
     .bind(&name)
     .bind(payload.require_2fa)
     .bind(session_hours)

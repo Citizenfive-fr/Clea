@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{error::AppError, keys, password, recovery, state::AppState, validation};
+use crate::{error::AppError, keys, org_settings, password, recovery, state::AppState, validation};
 
 pub async fn page() -> Response {
     crate::routes::app::html_page("setup.html", false).await
@@ -53,9 +53,6 @@ pub async fn complete(
 
     let org_id = Uuid::new_v4();
     let user_id = Uuid::new_v4();
-    let slug = Some(slugify(&org_name))
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "organisation".to_string());
 
     let mut tx = state.db.begin().await?;
 
@@ -70,13 +67,17 @@ pub async fn complete(
 
     sqlx::query(
         "INSERT INTO organizations
-            (id, name, slug, locked_key, recovery_locked_key, recovery_public_key,
+            (id, name, locked_key, recovery_locked_key, recovery_public_key,
              recovery_created_at, recovery_source)
-         VALUES ($1, $2, $3, $4, $5, $6, now(), 'setup')",
+         VALUES ($1, $2, $3, $4, $5, now(), 'setup')",
     )
     .bind(org_id)
-    .bind(&org_name)
-    .bind(slug)
+    .bind(org_settings::seal(
+        &org_key,
+        org_id,
+        org_settings::NAME,
+        &org_name,
+    )?)
     .bind(&locked_key)
     .bind(&recovery_locked_key)
     .bind(&recovery_key.public_key)
@@ -97,7 +98,7 @@ pub async fn complete(
 
     // Atomic claim: only one concurrent request can flip `completed` from FALSE to TRUE
     let claimed = sqlx::query(
-        "UPDATE setup_state SET completed = TRUE, completed_at = now()
+        "UPDATE setup_state SET completed = TRUE
          WHERE id = 1 AND completed = FALSE",
     )
     .execute(&mut *tx)
@@ -113,17 +114,4 @@ pub async fn complete(
         StatusCode::CREATED,
         Json(serde_json::json!({ "recovery_key": recovery_key.secret_display.as_str() })),
     ))
-}
-
-fn slugify(name: &str) -> String {
-    let raw: String = name
-        .trim()
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect();
-    raw.split('-')
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("-")
 }
