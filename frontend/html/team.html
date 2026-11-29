@@ -26,10 +26,6 @@
     .users-table .user-name { display: block; font-weight: 500; }
     .users-table .user-email { display: block; font-size: 0.8125rem; color: var(--soft-fg); overflow-wrap: anywhere; }
     .row-actions { display: inline-flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; }
-    .status { display: inline-flex; align-items: center; gap: 0.4rem; }
-    .status::before { content: ''; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; }
-    .status--on { color: var(--brand-teal); }
-    .status--off { color: var(--soft-fg); }
     .btn-danger { color: var(--danger-fg); }
     .role-badge {
       display: inline-block; padding: 0.2rem 0.6rem;
@@ -111,7 +107,6 @@
             <tr>
               <th>Personne</th>
               <th>Rôle</th>
-              <th>Statut</th>
               <th><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -214,7 +209,7 @@
           const tbody = document.getElementById('users-body');
           if (!users.length) {
             tbody.replaceChildren(el('tr', {},
-              el('td', { colspan: '4', style: 'color:var(--muted-fg);text-align:center;padding:2rem' }, 'Aucun membre')));
+              el('td', { colspan: '3', style: 'color:var(--muted-fg);text-align:center;padding:2rem' }, 'Aucun membre')));
             return;
           }
           tbody.replaceChildren(...users.map(u => {
@@ -224,7 +219,6 @@
                 u.username ? el('span', { class: 'user-name' }, String(u.username)) : null,
                 el('span', { class: 'user-email' }, String(u.email))),
               el('td', {}, roleBadge(u.role)),
-              el('td', {}, el('span', { class: `status ${u.is_active ? 'status--on' : 'status--off'}` }, u.is_active ? 'Actif' : 'Inactif')),
               el('td', {},
                 el('div', { class: 'row-actions' },
                   manageable ? actionButton('logoutUser', 'Déconnecter', '', u) : null,

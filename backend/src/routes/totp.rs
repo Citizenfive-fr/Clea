@@ -42,21 +42,37 @@ pub async fn setup(
         .map_err(|e| AppError::Internal(e.to_string()))?;
 
     // Encrypted with the organization key, bound to the user
-    let stored_secret = keys::org_key(&state, session.org_id)
-        .await?
-        .encrypt(session.user_id.as_bytes(), &secret_b32)?;
+    let key = keys::org_key(&state, session.org_id).await?;
+    let stored_secret = key.encrypt(session.user_id.as_bytes(), &secret_b32)?;
 
     // Never replace the secret of an account whose 2FA is already active:
     // the user must disable it first (which requires the password).
-    let updated = sqlx::query(
-        "UPDATE users SET totp_secret = $1, totp_last_step = NULL
-         WHERE id = $2 AND totp_enabled = FALSE",
-    )
-    .bind(&stored_secret)
-    .bind(session.user_id)
-    .execute(&state.db)
-    .await?
-    .rows_affected();
+    // L'état est chiffré : on le lit, puis la mise à jour ne passe que s'il n'a pas changé
+    // entre-temps (même valeur chiffrée en base).
+    let enabled_stored: String = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = $1")
+        .bind(session.user_id)
+        .fetch_one(&state.db)
+        .await?;
+    let enabled = crate::fields::open_bool(
+        &key,
+        session.user_id,
+        &crate::fields::USER_TOTP_ENABLED,
+        &enabled_stored,
+    )?;
+    let updated = if enabled {
+        0
+    } else {
+        sqlx::query(
+            "UPDATE users SET totp_secret = $1, totp_last_step = NULL
+             WHERE id = $2 AND totp_enabled = $3",
+        )
+        .bind(&stored_secret)
+        .bind(session.user_id)
+        .bind(&enabled_stored)
+        .execute(&state.db)
+        .await?
+        .rows_affected()
+    };
     if updated == 0 {
         return Err(AppError::Conflict(
             "Le 2FA est déjà activé. Désactive-le d'abord avec ton mot de passe.".into(),
@@ -93,15 +109,22 @@ pub async fn confirm(
         .ok_or_else(|| AppError::Unauthorized("Code incorrect".into()))?;
 
     // Store the step so this same code cannot be reused at the next login
-    sqlx::query("UPDATE users SET totp_enabled = TRUE, totp_last_step = $2 WHERE id = $1")
+    let enabled = crate::fields::seal_bool(
+        &keys::org_key(&state, session.org_id).await?,
+        session.user_id,
+        &crate::fields::USER_TOTP_ENABLED,
+        true,
+    )?;
+    sqlx::query("UPDATE users SET totp_enabled = $3, totp_last_step = $2 WHERE id = $1")
         .bind(session.user_id)
         .bind(step)
+        .bind(enabled)
         .execute(&state.db)
         .await?;
 
     audit::log(
-        &state.db,
-        Some(session.org_id),
+        &state,
+        session.org_id,
         Some(session.user_id),
         "auth.2fa_enabled",
         None,
@@ -127,11 +150,7 @@ pub async fn disable(
     let limit_key = session.user_id.to_string();
     state.reauth_limiter.check(&limit_key).map_err(ban_error)?;
 
-    let required: bool = sqlx::query_scalar("SELECT require_2fa FROM organizations WHERE id = $1")
-        .bind(session.org_id)
-        .fetch_one(&state.db)
-        .await?;
-    if required {
+    if crate::fields::require_2fa(&state, session.org_id).await? {
         return Err(AppError::BadRequest(
             "La 2FA est obligatoire dans ton organisation : tu ne peux pas la désactiver.".into(),
         ));
@@ -148,17 +167,24 @@ pub async fn disable(
         return Err(AppError::Unauthorized("Mot de passe incorrect".into()));
     }
 
+    let disabled = crate::fields::seal_bool(
+        &keys::org_key(&state, session.org_id).await?,
+        session.user_id,
+        &crate::fields::USER_TOTP_ENABLED,
+        false,
+    )?;
     sqlx::query(
-        "UPDATE users SET totp_enabled = FALSE, totp_secret = NULL, totp_last_step = NULL
+        "UPDATE users SET totp_enabled = $2, totp_secret = NULL, totp_last_step = NULL
          WHERE id = $1",
     )
     .bind(session.user_id)
+    .bind(disabled)
     .execute(&state.db)
     .await?;
 
     audit::log(
-        &state.db,
-        Some(session.org_id),
+        &state,
+        session.org_id,
         Some(session.user_id),
         "auth.2fa_disabled",
         None,
@@ -214,21 +240,30 @@ pub async fn verify(
 
     let row = sqlx::query(
         "SELECT email, organization_id, role, totp_secret
-         FROM users WHERE id = $1 AND is_active = TRUE",
+         FROM users WHERE id = $1",
     )
     .bind(user_id)
     .fetch_optional(&state.db)
     .await?
     .ok_or_else(|| AppError::Unauthorized("Utilisateur introuvable".into()))?;
 
-    let email: String = row.get("email");
     let org_id: Uuid = row.get("organization_id");
-    let role: String = row.get("role");
+    let key = keys::org_key(&state, org_id).await?;
+    let role = crate::fields::open_role(
+        &key,
+        user_id,
+        &crate::fields::USER_ROLE,
+        &row.get::<String, _>("role"),
+    )?;
+    let email = crate::fields::open(
+        &key,
+        user_id,
+        &crate::fields::USER_EMAIL,
+        &row.get::<String, _>("email"),
+    )?;
     let secret_b32: Option<String> = row.try_get("totp_secret").ok().flatten();
     let secret_b32 = secret_b32.ok_or_else(|| AppError::Internal("2FA secret manquant".into()))?;
-    let secret_b32 = keys::org_key(&state, org_id)
-        .await?
-        .decrypt(user_id.as_bytes(), &secret_b32)?;
+    let secret_b32 = key.decrypt(user_id.as_bytes(), &secret_b32)?;
 
     // Per-user ban: applies across logins and pending tokens, and grows on repeat
     let user_key = user_id.to_string();

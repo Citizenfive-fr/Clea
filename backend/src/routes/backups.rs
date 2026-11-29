@@ -12,7 +12,6 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sqlx::Row;
 use uuid::Uuid;
 
 use crate::{
@@ -21,6 +20,14 @@ use crate::{
 };
 
 const FREQUENCIES: &[&str] = &["daily", "weekly", "monthly", "manual"];
+
+/// Réglages déchiffrés (voir backup::load_settings).
+async fn load(state: &AppState) -> Result<backup::Loaded, AppError> {
+    let mut conn = state.db.acquire().await?;
+    backup::load_settings(&mut conn, &state.config.master_key)
+        .await
+        .map_err(|e| failed("Lecture des réglages des sauvegardes impossible", e))
+}
 
 fn require_manager(session: &AuthSession) -> Result<(), AppError> {
     if session.role == "member" {
@@ -73,25 +80,18 @@ pub async fn status(
 ) -> Result<Json<Value>, AppError> {
     require_manager(&session)?;
     check_organization(&state, &session).await?;
-    let row = sqlx::query(
-        "SELECT public_key IS NOT NULL AS enabled, frequency, retention_days, month_day, week_day,
-                to_char(key_created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
-                AS key_created_at
-         FROM backup_settings WHERE id = 1",
-    )
-    .fetch_one(&state.db)
-    .await?;
-    let enabled: bool = row.get("enabled");
+    let loaded = load(&state).await?;
+    let settings = &loaded.settings;
 
     let mut body = json!({
         "configured": state.config.backup_dir.is_some(),
-        "enabled": enabled,
+        "enabled": loaded.public_key.is_some(),
         "can_manage": session.role == "owner",
-        "frequency": row.get::<String, _>("frequency"),
-        "retention_days": row.get::<i32, _>("retention_days"),
-        "month_day": row.get::<i32, _>("month_day"),
-        "week_day": row.get::<i32, _>("week_day"),
-        "key_created_at": row.get::<Option<String>, _>("key_created_at"),
+        "frequency": settings.frequency,
+        "retention_days": settings.retention_days,
+        "month_day": settings.month_day,
+        "week_day": settings.week_day,
+        "key_created_at": settings.key_created_at,
         "backups": [],
         "problems": [],
     });
@@ -144,31 +144,42 @@ pub async fn create_key(
 
     let new_key = backup::generate_key();
     let mut tx = state.db.begin().await?;
-    let replaced: bool = sqlx::query_scalar(
-        "SELECT public_key IS NOT NULL FROM backup_settings WHERE id = 1 FOR UPDATE",
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-    sqlx::query(
-        "UPDATE backup_settings
-         SET public_key = $1, organization_id = $2, key_created_at = now()
-         WHERE id = 1",
-    )
-    .bind(&new_key.public_key)
-    .bind(session.org_id)
-    .execute(&mut *tx)
-    .await?;
-    // Same transaction as the change: no new key without its trace
-    sqlx::query("INSERT INTO audit_logs (organization_id, user_id, action) VALUES ($1, $2, $3)")
+    // Ligne verrouillée : deux créations de clé ne se croisent pas
+    sqlx::query("SELECT 1 FROM backup_settings WHERE id = 1 FOR UPDATE")
+        .execute(&mut *tx)
+        .await?;
+    let mut loaded = backup::load_settings(&mut tx, &state.config.master_key)
+        .await
+        .map_err(|e| failed("Lecture des réglages des sauvegardes impossible", e))?;
+    let replaced = loaded.public_key.is_some();
+    sqlx::query("UPDATE backup_settings SET public_key = $1, organization_id = $2 WHERE id = 1")
+        .bind(&new_key.public_key)
         .bind(session.org_id)
-        .bind(session.user_id)
-        .bind(if replaced {
+        .execute(&mut *tx)
+        .await?;
+    // Réglages (jusque-là par défaut, en clair) chiffrés pour cette organisation
+    loaded.settings.key_created_at = Some(crate::fields::now_text());
+    backup::save_settings(
+        &mut tx,
+        &state.config.master_key,
+        session.org_id,
+        &loaded.settings,
+    )
+    .await
+    .map_err(|e| failed("Enregistrement des réglages impossible", e))?;
+    // Same transaction as the change: no new key without its trace
+    crate::audit::log_in_tx(
+        &mut tx,
+        &crate::keys::org_key(&state, session.org_id).await?,
+        session.org_id,
+        Some(session.user_id),
+        if replaced {
             "backup_key.replaced"
         } else {
             "backup_key.created"
-        })
-        .execute(&mut *tx)
-        .await?;
+        },
+    )
+    .await?;
     tx.commit().await?;
 
     Ok(Json(
@@ -247,17 +258,34 @@ pub async fn update_settings(
     if !(1..=7).contains(&payload.week_day) {
         return Err(AppError::BadRequest("Jour de la semaine inconnu".into()));
     }
-    sqlx::query(
-        "UPDATE backup_settings
-         SET frequency = $1, retention_days = $2, month_day = $3, week_day = $4
-         WHERE id = 1",
+    let mut tx = state.db.begin().await?;
+    sqlx::query("SELECT 1 FROM backup_settings WHERE id = 1 FOR UPDATE")
+        .execute(&mut *tx)
+        .await?;
+    let mut loaded = backup::load_settings(&mut tx, &state.config.master_key)
+        .await
+        .map_err(|e| failed("Lecture des réglages des sauvegardes impossible", e))?;
+    // Réglages chiffrés pour l'organisation : elle devient celle des sauvegardes si aucune
+    // ne l'était encore (check_organization a vérifié qu'aucune autre ne l'est)
+    if loaded.org_id.is_none() {
+        sqlx::query("UPDATE backup_settings SET organization_id = $1 WHERE id = 1")
+            .bind(session.org_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    loaded.settings.frequency = payload.frequency;
+    loaded.settings.retention_days = payload.retention_days;
+    loaded.settings.month_day = payload.month_day;
+    loaded.settings.week_day = payload.week_day;
+    backup::save_settings(
+        &mut tx,
+        &state.config.master_key,
+        session.org_id,
+        &loaded.settings,
     )
-    .bind(&payload.frequency)
-    .bind(payload.retention_days)
-    .bind(payload.month_day)
-    .bind(payload.week_day)
-    .execute(&state.db)
-    .await?;
+    .await
+    .map_err(|e| failed("Enregistrement des réglages impossible", e))?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -270,11 +298,8 @@ pub async fn run(
     require_manager(&session)?;
     let dir = backup_dir(&state)?;
     check_organization(&state, &session).await?;
-    let enabled: bool =
-        sqlx::query_scalar("SELECT public_key IS NOT NULL FROM backup_settings WHERE id = 1")
-            .fetch_one(&state.db)
-            .await?;
-    if !enabled {
+    let loaded = load(&state).await?;
+    if loaded.public_key.is_none() {
         return Err(AppError::BadRequest(
             "Les sauvegardes ne sont pas encore activées : le propriétaire doit d'abord \
              créer la clé de sauvegarde."
@@ -283,27 +308,25 @@ pub async fn run(
     }
 
     // At most one manual backup per minute
-    let recent: bool = sqlx::query_scalar(
-        "SELECT COALESCE(last_backup_at > now() - interval '1 minute', FALSE)
-         FROM backup_settings WHERE id = 1",
-    )
-    .fetch_one(&state.db)
-    .await?;
+    let recent = loaded
+        .settings
+        .last_backup_at
+        .is_some_and(|at| chrono::Utc::now() - at < chrono::Duration::minutes(1));
     if recent {
         return Err(AppError::TooManyRequests(
             "Une sauvegarde vient d'être faite. Réessaie dans une minute.".into(),
         ));
     }
 
-    let made = backup::run(&state.db, dir)
+    let made = backup::run(&state.db, &state.config.master_key, dir)
         .await
         .map_err(|e| failed("La sauvegarde a échoué", e))?;
-    if let Err(e) = backup::purge(&state.db, dir).await {
+    if let Err(e) = backup::purge(&state.db, &state.config.master_key, dir).await {
         tracing::error!("Suppression des sauvegardes expirées échouée : {e}");
     }
     audit::log(
-        &state.db,
-        Some(session.org_id),
+        &state,
+        session.org_id,
         Some(session.user_id),
         "backup.run_manual",
         None,
@@ -340,8 +363,8 @@ pub async fn download(
 
     if name == backup_name {
         audit::log(
-            &state.db,
-            Some(session.org_id),
+            &state,
+            session.org_id,
             Some(session.user_id),
             "backup.downloaded",
             None,

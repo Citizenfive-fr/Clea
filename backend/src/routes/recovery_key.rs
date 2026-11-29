@@ -34,18 +34,35 @@ pub async fn status(
 ) -> Result<Json<Value>, AppError> {
     require_owner(&session)?;
     let row = sqlx::query(
-        "SELECT to_char(recovery_created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
-                AS created_at,
-                recovery_source AS source,
-                recovery_notice_pending AS notice
+        "SELECT recovery_created_at, recovery_source, recovery_notice_pending
          FROM organizations WHERE id = $1",
     )
     .bind(session.org_id)
     .fetch_one(&state.db)
     .await?;
-    let created_at: Option<String> = row.get("created_at");
-    let source: Option<String> = row.get("source");
-    let notice: bool = row.get("notice");
+    // Infos chiffrées avec la clé de l'organisation
+    let org_id = session.org_id;
+    let key = crate::keys::org_key(&state, org_id).await?;
+    let created_at = crate::fields::open_opt(
+        &key,
+        org_id,
+        &crate::fields::ORG_RECOVERY_CREATED_AT,
+        row.get::<Option<String>, _>("recovery_created_at")
+            .as_deref(),
+    )?;
+    let source = crate::fields::open_opt(
+        &key,
+        org_id,
+        &crate::fields::ORG_RECOVERY_SOURCE,
+        row.get::<Option<String>, _>("recovery_source").as_deref(),
+    )?
+    .filter(|s| crate::fields::RECOVERY_SOURCES.contains(&s.as_str()));
+    let notice = crate::fields::open_bool(
+        &key,
+        org_id,
+        &crate::fields::ORG_RECOVERY_NOTICE,
+        &row.get::<String, _>("recovery_notice_pending"),
+    )?;
     Ok(Json(
         json!({ "created_at": created_at, "source": source, "notice": notice }),
     ))
@@ -131,24 +148,31 @@ pub async fn replace(
     let new_recovery = recovery::generate();
     let new_locked =
         recovery::lock_for_recovery(&new_recovery.public_key, session.org_id, &org_key)?;
+    let (recovery_at, recovery_source, recovery_notice) =
+        crate::fields::seal_recovery_info(&org_key, session.org_id, "profile", false)?;
     sqlx::query(
         "UPDATE organizations
-         SET recovery_locked_key = $1, recovery_public_key = $2, recovery_created_at = now(),
-             recovery_source = 'profile', recovery_notice_pending = FALSE
+         SET recovery_locked_key = $1, recovery_public_key = $2, recovery_created_at = $4,
+             recovery_source = $5, recovery_notice_pending = $6
          WHERE id = $3",
     )
     .bind(&new_locked)
     .bind(&new_recovery.public_key)
     .bind(session.org_id)
+    .bind(recovery_at)
+    .bind(recovery_source)
+    .bind(recovery_notice)
     .execute(&mut *tx)
     .await?;
     // Same transaction as the change: no replacement without its trace
-    sqlx::query("INSERT INTO audit_logs (organization_id, user_id, action) VALUES ($1, $2, $3)")
-        .bind(session.org_id)
-        .bind(session.user_id)
-        .bind("recovery_key.replaced")
-        .execute(&mut *tx)
-        .await?;
+    crate::audit::log_in_tx(
+        &mut tx,
+        &org_key,
+        session.org_id,
+        Some(session.user_id),
+        "recovery_key.replaced",
+    )
+    .await?;
     tx.commit().await?;
 
     state.reauth_limiter.clear_failures(&limit_key);
@@ -170,8 +194,15 @@ pub async fn dismiss_notice(
 }
 
 async fn clear_notice(state: &AppState, org_id: uuid::Uuid) -> Result<(), AppError> {
-    sqlx::query("UPDATE organizations SET recovery_notice_pending = FALSE WHERE id = $1")
+    let key = crate::keys::org_key(state, org_id).await?;
+    sqlx::query("UPDATE organizations SET recovery_notice_pending = $2 WHERE id = $1")
         .bind(org_id)
+        .bind(crate::fields::seal_bool(
+            &key,
+            org_id,
+            &crate::fields::ORG_RECOVERY_NOTICE,
+            false,
+        )?)
         .execute(&state.db)
         .await?;
     Ok(())

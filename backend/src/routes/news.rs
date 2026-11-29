@@ -9,7 +9,7 @@ use sqlx::Row;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use crate::{error::AppError, session::AuthSession, state::AppState};
+use crate::{error::AppError, fields, keys, session::AuthSession, state::AppState};
 
 #[derive(Serialize, Clone)]
 pub struct NewsItem {
@@ -187,33 +187,75 @@ pub async fn list_favorites(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<FavoriteItem>>, AppError> {
     let rows = sqlx::query(
-        "SELECT f.link, f.source, f.title, f.created_at::text AS added_at,
-                COALESCE(u.username, split_part(u.email, '@', 1)) AS added_by
+        "SELECT f.id, f.link, f.source, f.title, f.created_at,
+                u.id AS user_id, u.username, u.email
          FROM news_favorites f
          JOIN users u ON u.id = f.added_by
-         WHERE f.organization_id = $1
-         ORDER BY f.created_at DESC",
+         WHERE f.organization_id = $1",
     )
     .bind(session.org_id)
     .fetch_all(&state.db)
     .await?;
 
-    Ok(Json(
-        rows.iter()
-            .map(|r| {
-                let title: String = r.get("title");
-                let labels = assign_labels(&title);
-                FavoriteItem {
-                    title,
-                    link: r.get("link"),
-                    source: r.get("source"),
-                    labels,
-                    added_by: r.get("added_by"),
-                    added_at: r.get("added_at"),
+    // Favoris, noms et emails chiffrés : déchiffrés ici pour l'affichage, puis triés du plus
+    // récent au plus ancien (la date est chiffrée elle aussi)
+    let key = keys::org_key(&state, session.org_id).await?;
+    let mut favorites = rows
+        .iter()
+        .map(|r| {
+            let id: uuid::Uuid = r.get("id");
+            let user_id: uuid::Uuid = r.get("user_id");
+            let title = fields::open(
+                &key,
+                id,
+                &fields::FAVORITE_TITLE,
+                &r.get::<String, _>("title"),
+            )?;
+            // Nom de la personne, sinon le début de son email
+            let added_by = match fields::open_opt(
+                &key,
+                user_id,
+                &fields::USER_USERNAME,
+                r.get::<Option<String>, _>("username").as_deref(),
+            )? {
+                Some(name) => name,
+                None => {
+                    let email = fields::open(
+                        &key,
+                        user_id,
+                        &fields::USER_EMAIL,
+                        &r.get::<String, _>("email"),
+                    )?;
+                    email.split('@').next().unwrap_or_default().to_string()
                 }
+            };
+            Ok(FavoriteItem {
+                labels: assign_labels(&title),
+                title,
+                link: fields::open(
+                    &key,
+                    id,
+                    &fields::FAVORITE_LINK,
+                    &r.get::<String, _>("link"),
+                )?,
+                source: fields::open(
+                    &key,
+                    id,
+                    &fields::FAVORITE_SOURCE,
+                    &r.get::<String, _>("source"),
+                )?,
+                added_by,
+                added_at: fields::open(
+                    &key,
+                    id,
+                    &fields::FAVORITE_CREATED_AT,
+                    &r.get::<String, _>("created_at"),
+                )?,
             })
-            .collect(),
-    ))
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
+    favorites.sort_by(|a, b| b.added_at.cmp(&a.added_at));
+    Ok(Json(favorites))
 }
 
 pub async fn add_favorite(
@@ -247,16 +289,33 @@ pub async fn add_favorite(
         )));
     }
 
+    // Lien, titre et source chiffrés ; le doublon se repère à l'empreinte du lien
+    let key = keys::org_key(&state, session.org_id).await?;
+    let id = uuid::Uuid::new_v4();
     sqlx::query(
-        "INSERT INTO news_favorites (organization_id, added_by, link, source, title)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (organization_id, link) DO NOTHING",
+        "INSERT INTO news_favorites
+            (id, organization_id, added_by, link, source, title, link_hash, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (organization_id, link_hash) DO NOTHING",
     )
+    .bind(id)
     .bind(session.org_id)
     .bind(session.user_id)
-    .bind(link)
-    .bind(&body.source)
-    .bind(title)
+    .bind(fields::seal(&key, id, &fields::FAVORITE_LINK, link)?)
+    .bind(fields::seal(
+        &key,
+        id,
+        &fields::FAVORITE_SOURCE,
+        &body.source,
+    )?)
+    .bind(fields::seal(&key, id, &fields::FAVORITE_TITLE, title)?)
+    .bind(fields::index(&key, fields::INDEX_LINK, link))
+    .bind(fields::seal(
+        &key,
+        id,
+        &fields::FAVORITE_CREATED_AT,
+        &fields::now_text(),
+    )?)
     .execute(&state.db)
     .await?;
 
@@ -272,13 +331,16 @@ pub async fn remove_favorite(
         .get("link")
         .ok_or_else(|| AppError::BadRequest("Paramètre link manquant".into()))?;
 
-    let row =
-        sqlx::query("SELECT added_by FROM news_favorites WHERE organization_id = $1 AND link = $2")
-            .bind(session.org_id)
-            .bind(link)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or_else(|| AppError::NotFound("Favori introuvable".into()))?;
+    let key = keys::org_key(&state, session.org_id).await?;
+    let link_hash = fields::index(&key, fields::INDEX_LINK, link.trim());
+    let row = sqlx::query(
+        "SELECT added_by FROM news_favorites WHERE organization_id = $1 AND link_hash = $2",
+    )
+    .bind(session.org_id)
+    .bind(&link_hash)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Favori introuvable".into()))?;
 
     let added_by: uuid::Uuid = row.get("added_by");
     if added_by != session.user_id && session.role == "member" {
@@ -287,9 +349,9 @@ pub async fn remove_favorite(
         ));
     }
 
-    sqlx::query("DELETE FROM news_favorites WHERE organization_id = $1 AND link = $2")
+    sqlx::query("DELETE FROM news_favorites WHERE organization_id = $1 AND link_hash = $2")
         .bind(session.org_id)
-        .bind(link)
+        .bind(&link_hash)
         .execute(&state.db)
         .await?;
 

@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{
     audit,
     error::AppError,
-    password,
+    fields, keys, password,
     ratelimit::{ban_error, client_key},
     routes::totp::create_pending_token,
     session::{cookie_headers, extract_session_token, hash_token, random_token, AuthSession},
@@ -61,39 +61,33 @@ pub async fn login(
         return Err(ban_error(remaining));
     }
 
-    let row = sqlx::query(
-        "SELECT id, organization_id, password_hash, role, is_active, totp_enabled
-         FROM users WHERE email = $1",
-    )
-    .bind(&email)
-    .fetch_optional(&state.db)
-    .await?;
+    let row = match find_user_by_email(&state, &email).await? {
+        Some(id) => {
+            sqlx::query(
+                "SELECT id, organization_id, password_hash, role, totp_enabled
+                 FROM users WHERE id = $1",
+            )
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+        }
+        None => None,
+    };
 
-    let (found, user_id, org_id, db_hash, role, is_active, totp_enabled) = match row {
+    let (found, user_id, org_id, db_hash) = match &row {
         Some(r) => (
             true,
             r.get::<Uuid, _>("id"),
             r.get::<Uuid, _>("organization_id"),
             Some(r.get::<String, _>("password_hash")),
-            r.get::<String, _>("role"),
-            r.get::<bool, _>("is_active"),
-            r.get::<bool, _>("totp_enabled"),
         ),
-        None => (
-            false,
-            Uuid::nil(),
-            Uuid::nil(),
-            None,
-            String::new(),
-            false,
-            false,
-        ),
+        None => (false, Uuid::nil(), Uuid::nil(), None),
     };
 
     // Unknown user: verified against a dummy hash, so timing does not reveal accounts
     let password_ok = password::verify(&state, payload.password.clone(), db_hash).await?;
 
-    if !found || !is_active || !password_ok {
+    if !found || !password_ok {
         state.login_ip_limiter.record_failure(&ip_key);
         state.login_email_limiter.record_failure(&email);
         return Err(AppError::Unauthorized(
@@ -104,6 +98,22 @@ pub async fn login(
     // Clear the email counter on success. The IP counter is kept on purpose:
     // otherwise an attacker owning one valid account could reset it at will.
     state.login_email_limiter.clear_failures(&email);
+
+    // Rôle et état de la 2FA chiffrés : lus seulement une fois le mot de passe vérifié
+    let row = row.ok_or_else(|| AppError::Internal("Compte introuvable".into()))?;
+    let key = keys::org_key(&state, org_id).await?;
+    let role = fields::open_role(
+        &key,
+        user_id,
+        &fields::USER_ROLE,
+        &row.get::<String, _>("role"),
+    )?;
+    let totp_enabled = fields::open_bool(
+        &key,
+        user_id,
+        &fields::USER_TOTP_ENABLED,
+        &row.get::<String, _>("totp_enabled"),
+    )?;
 
     // If 2FA is enabled: return a short-lived pending token instead of a session
     if totp_enabled {
@@ -138,15 +148,7 @@ pub async fn logout(State(state): State<AppState>, req_headers: HeaderMap) -> im
                 .bind(&token_hash)
                 .execute(&state.db)
                 .await;
-            audit::log(
-                &state.db,
-                Some(org_id),
-                Some(user_id),
-                "auth.logout",
-                None,
-                None,
-            )
-            .await;
+            audit::log(&state, org_id, Some(user_id), "auth.logout", None, None).await;
         } else {
             let _ = sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
                 .bind(&token_hash)
@@ -163,12 +165,7 @@ pub async fn me(
     session: AuthSession,
     State(state): State<AppState>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let row = sqlx::query("SELECT totp_enabled FROM users WHERE id = $1")
-        .bind(session.user_id)
-        .fetch_one(&state.db)
-        .await?;
-
-    let totp_enabled: bool = row.get("totp_enabled");
+    let totp_enabled = fields::totp_enabled(&state, session.org_id, session.user_id).await?;
 
     Ok(Json(json!({
         "email": session.email,
@@ -227,8 +224,8 @@ pub async fn change_password(
     tx.commit().await?;
 
     audit::log(
-        &state.db,
-        Some(session.org_id),
+        &state,
+        session.org_id,
         Some(session.user_id),
         "auth.password_change",
         None,
@@ -263,15 +260,7 @@ pub async fn create_session(
     .execute(&state.db)
     .await?;
 
-    audit::log(
-        &state.db,
-        Some(org_id),
-        Some(user_id),
-        audit_action,
-        None,
-        None,
-    )
-    .await;
+    audit::log(state, org_id, Some(user_id), audit_action, None, None).await;
 
     let headers = cookie_headers(state.config.secure_cookies, &token, hours * 3600);
 
@@ -292,6 +281,28 @@ pub struct UsernamePayload {
     pub username: String,
 }
 
+/// Compte qui a cet email (déjà normalisé), toutes organisations confondues. L'email est
+/// chiffré : on cherche son empreinte dans chaque organisation (une seule en pratique).
+pub async fn find_user_by_email(state: &AppState, email: &str) -> Result<Option<Uuid>, AppError> {
+    let orgs: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM organizations")
+        .fetch_all(&state.db)
+        .await?;
+    for org_id in orgs {
+        let key = keys::org_key(state, org_id).await?;
+        let found: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM users WHERE organization_id = $1 AND email_hash = $2",
+        )
+        .bind(org_id)
+        .bind(fields::index(&key, fields::INDEX_EMAIL, email))
+        .fetch_optional(&state.db)
+        .await?;
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
+}
+
 pub async fn update_username(
     session: AuthSession,
     State(state): State<AppState>,
@@ -299,12 +310,17 @@ pub async fn update_username(
 ) -> Result<StatusCode, AppError> {
     let username = validation::username(&payload.username)?;
 
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE username = $1 AND id != $2)")
-            .bind(&username)
-            .bind(session.user_id)
-            .fetch_one(&state.db)
-            .await?;
+    let key = keys::org_key(&state, session.org_id).await?;
+    let username_hash = fields::index(&key, fields::INDEX_USERNAME, &username);
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM users
+                       WHERE organization_id = $1 AND username_hash = $2 AND id != $3)",
+    )
+    .bind(session.org_id)
+    .bind(&username_hash)
+    .bind(session.user_id)
+    .fetch_one(&state.db)
+    .await?;
 
     if exists {
         return Err(AppError::Conflict(
@@ -312,8 +328,14 @@ pub async fn update_username(
         ));
     }
 
-    sqlx::query("UPDATE users SET username = $1 WHERE id = $2")
-        .bind(&username)
+    sqlx::query("UPDATE users SET username = $1, username_hash = $2 WHERE id = $3")
+        .bind(fields::seal(
+            &key,
+            session.user_id,
+            &fields::USER_USERNAME,
+            &username,
+        )?)
+        .bind(&username_hash)
         .bind(session.user_id)
         .execute(&state.db)
         .await?;

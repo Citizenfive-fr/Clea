@@ -18,10 +18,7 @@ pub const INVITATION_HOURS: &str = "invitation_hours";
 const SEALED_PREFIX: &str = "v2:";
 
 fn aad(org_id: Uuid, field: &str) -> Vec<u8> {
-    let mut aad = org_id.as_bytes().to_vec();
-    aad.extend_from_slice(b"organizations.");
-    aad.extend_from_slice(field.as_bytes());
-    aad
+    crate::fields::aad(org_id, "organizations", field)
 }
 
 pub fn seal(

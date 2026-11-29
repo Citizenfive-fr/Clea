@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{
     audit,
     error::AppError,
-    password,
+    fields, keys, password,
     session::{hash_token, random_token, AuthSession},
     state::AppState,
     validation,
@@ -28,7 +28,7 @@ pub async fn check(
 ) -> Result<StatusCode, AppError> {
     let token_hash = hash_token(&q.token);
     let valid: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM invitations WHERE token_hash = $1 AND expires_at > now() AND accepted_at IS NULL)",
+        "SELECT EXISTS(SELECT 1 FROM invitations WHERE token_hash = $1 AND expires_at > now())",
     )
     .bind(&token_hash)
     .fetch_one(&state.db)
@@ -74,24 +74,26 @@ pub async fn create(
     }
     let email = validation::email(&payload.email)?;
     let username = validation::username(&payload.username)?;
-    // Check username not already taken
-    let username_taken: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE username = $1)")
-            .bind(&username)
-            .fetch_one(&state.db)
-            .await?;
+    // Nom et email chiffrés : l'unicité se vérifie sur leurs empreintes
+    let key = keys::org_key(&state, session.org_id).await?;
+    let username_taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM users WHERE organization_id = $1 AND username_hash = $2)",
+    )
+    .bind(session.org_id)
+    .bind(fields::index(&key, fields::INDEX_USERNAME, &username))
+    .fetch_one(&state.db)
+    .await?;
     if username_taken {
         return Err(AppError::Conflict(
             "Ce nom d'utilisateur est déjà pris".into(),
         ));
     }
 
-    // Check user doesn't already exist
-    let exists = sqlx::query("SELECT 1 FROM users WHERE email = $1")
-        .bind(&email)
-        .fetch_optional(&state.db)
-        .await?;
-    if exists.is_some() {
+    // Check user doesn't already exist (in any organization: the email is the login)
+    if crate::routes::auth::find_user_by_email(&state, &email)
+        .await?
+        .is_some()
+    {
         return Err(AppError::Conflict("Cet email est déjà utilisé".into()));
     }
 
@@ -101,24 +103,27 @@ pub async fn create(
     let hours = crate::routes::organization::invitation_hours(&state, session.org_id).await?;
     let expires_at = OffsetDateTime::now_utc() + time::Duration::hours(hours);
 
+    let invitation_id = Uuid::new_v4();
     sqlx::query(
-        "INSERT INTO invitations (id, organization_id, invited_by, email, role, token_hash, expires_at, username)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO invitations (id, organization_id, invited_by, email, role, token_hash, expires_at,
+                                  username, email_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
-    .bind(Uuid::new_v4())
+    .bind(invitation_id)
     .bind(session.org_id)
     .bind(session.user_id)
-    .bind(&email)
-    .bind(&payload.role)
+    .bind(fields::seal(&key, invitation_id, &fields::INVITATION_EMAIL, &email)?)
+    .bind(fields::seal(&key, invitation_id, &fields::INVITATION_ROLE, &payload.role)?)
     .bind(&token_hash)
     .bind(expires_at)
-    .bind(&username)
+    .bind(fields::seal(&key, invitation_id, &fields::INVITATION_USERNAME, &username)?)
+    .bind(fields::index(&key, fields::INDEX_EMAIL, &email))
     .execute(&state.db)
     .await?;
 
     audit::log(
-        &state.db,
-        Some(session.org_id),
+        &state,
+        session.org_id,
         Some(session.user_id),
         "invitation.create",
         Some("invitation"),
@@ -146,8 +151,7 @@ pub async fn accept(
     let row = sqlx::query(
         "SELECT id, organization_id, email, role, username FROM invitations
          WHERE token_hash = $1
-           AND expires_at > now()
-           AND accepted_at IS NULL",
+           AND expires_at > now()",
     )
     .bind(&token_hash)
     .fetch_optional(&state.db)
@@ -156,28 +160,77 @@ pub async fn accept(
 
     let inv_id: Uuid = row.get("id");
     let org_id: Uuid = row.get("organization_id");
-    let email: String = row.get("email");
-    let role: String = row.get("role");
-    let username: Option<String> = row.get("username");
+    // Déchiffrés avec l'aad de l'invitation, rechiffrés avec celle du nouveau compte
+    let key = keys::org_key(&state, org_id).await?;
+    let email = fields::open(
+        &key,
+        inv_id,
+        &fields::INVITATION_EMAIL,
+        &row.get::<String, _>("email"),
+    )?;
+    let username = fields::open_opt(
+        &key,
+        inv_id,
+        &fields::INVITATION_USERNAME,
+        row.get::<Option<String>, _>("username").as_deref(),
+    )?;
+    let role = fields::open_role(
+        &key,
+        inv_id,
+        &fields::INVITATION_ROLE,
+        &row.get::<String, _>("role"),
+    )?;
+    // Un rôle d'invitation ne peut être que admin ou member
+    if role == "owner" {
+        return Err(AppError::BadRequest(
+            "Invitation invalide ou expirée".into(),
+        ));
+    }
+    let user_id = Uuid::new_v4();
 
     let password_hash = password::hash(&state, payload.password.clone()).await?;
 
     let mut tx = state.db.begin().await?;
 
     sqlx::query(
-        "INSERT INTO users (id, organization_id, email, password_hash, role, is_active, username)
-         VALUES ($1, $2, $3, $4, $5, TRUE, $6)",
+        "INSERT INTO users (id, organization_id, email, password_hash, role, username,
+                            email_hash, username_hash, totp_enabled, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
-    .bind(Uuid::new_v4())
+    .bind(user_id)
     .bind(org_id)
-    .bind(&email)
+    .bind(fields::seal(&key, user_id, &fields::USER_EMAIL, &email)?)
     .bind(&password_hash)
-    .bind(&role)
-    .bind(username.as_deref())
+    .bind(fields::seal(&key, user_id, &fields::USER_ROLE, &role)?)
+    .bind(
+        username
+            .as_deref()
+            .map(|u| fields::seal(&key, user_id, &fields::USER_USERNAME, u))
+            .transpose()?,
+    )
+    .bind(fields::index(&key, fields::INDEX_EMAIL, &email))
+    .bind(
+        username
+            .as_deref()
+            .map(|u| fields::index(&key, fields::INDEX_USERNAME, u)),
+    )
+    .bind(fields::seal_bool(
+        &key,
+        user_id,
+        &fields::USER_TOTP_ENABLED,
+        false,
+    )?)
+    .bind(fields::seal(
+        &key,
+        user_id,
+        &fields::USER_CREATED_AT,
+        &fields::now_text(),
+    )?)
     .execute(&mut *tx)
     .await?;
 
-    sqlx::query("UPDATE invitations SET accepted_at = now() WHERE id = $1")
+    // Invitation utilisée : supprimée, rien n'est gardé d'elle
+    sqlx::query("DELETE FROM invitations WHERE id = $1")
         .bind(inv_id)
         .execute(&mut *tx)
         .await?;
@@ -185,8 +238,8 @@ pub async fn accept(
     tx.commit().await?;
 
     audit::log(
-        &state.db,
-        Some(org_id),
+        &state,
+        org_id,
         None,
         "invitation.accept",
         Some("user"),

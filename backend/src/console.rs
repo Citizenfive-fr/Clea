@@ -114,6 +114,7 @@ enum Choice {
     Recover,
     NewRecoveryKey,
     UpdateCheck,
+    Audit,
     Help,
     Quit,
 }
@@ -127,6 +128,7 @@ fn parse_choice(input: &str) -> Option<Choice> {
         "5" => Some(Choice::Recover),
         "6" => Some(Choice::NewRecoveryKey),
         "7" => Some(Choice::UpdateCheck),
+        "8" => Some(Choice::Audit),
         "a" | "aide" | "h" | "help" => Some(Choice::Help),
         "q" | "quitter" | "quit" | "exit" => Some(Choice::Quit),
         _ => None,
@@ -177,6 +179,7 @@ fn print_menu(style: &Style, running: Option<bool>, config: &Config) {
     item("6", "Créer une nouvelle clé de secours", false);
     println!("\n  {}", style.bold("Cléa"));
     item("7", "Vérifier les mises à jour", false);
+    item("8", "Lire le journal d'audit", false);
     println!();
     item("a", "Aide : toutes les commandes", false);
     item("q", "Quitter", false);
@@ -448,6 +451,17 @@ pub async fn run(db: &PgPool, config: &Config) {
                     error(&style, &e);
                 }
             }
+            Some(Choice::Audit) => {
+                explain(
+                    &style,
+                    "Journal d'audit",
+                    "Les dernières actions sensibles : connexions, comptes, clés, réglages. Le
+                     journal est chiffré : il est déchiffré ici avec la clé maîtresse.",
+                );
+                if let Err(e) = commands::audit(db, config).await {
+                    error(&style, &e);
+                }
+            }
             Some(Choice::Help) => println!("\n{}", cli::USAGE),
             None => {
                 error(&style, "Choix inconnu : tape un numéro du menu, a ou q.");
@@ -485,7 +499,8 @@ mod tests {
         assert_eq!(parse_choice("Q"), Some(Choice::Quit));
         assert_eq!(parse_choice("aide"), Some(Choice::Help));
         assert_eq!(parse_choice("7"), Some(Choice::UpdateCheck));
-        assert_eq!(parse_choice("8"), None);
+        assert_eq!(parse_choice("8"), Some(Choice::Audit));
+        assert_eq!(parse_choice("9"), None);
         assert_eq!(parse_choice(""), None);
     }
 

@@ -5,7 +5,10 @@ use axum::{
 };
 use sqlx::Row;
 
+use uuid::Uuid;
+
 use crate::{
+    fields,
     session::{extract_session_token, hash_token, random_token},
     state::AppState,
 };
@@ -291,18 +294,49 @@ async fn get_user(state: &AppState, headers: &HeaderMap) -> Option<PageUser> {
     let token = extract_session_token(headers)?;
     let token_hash = hash_token(&token);
     let row = sqlx::query(
-        "SELECT u.role, o.require_2fa AND NOT u.totp_enabled AS needs_2fa
+        "SELECT s.user_id, u.organization_id, u.role, u.totp_enabled, o.require_2fa
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          JOIN organizations o ON o.id = u.organization_id
-         WHERE s.token_hash = $1 AND s.expires_at > now() AND u.is_active = TRUE",
+         WHERE s.token_hash = $1 AND s.expires_at > now()",
     )
     .bind(&token_hash)
     .fetch_optional(&state.db)
     .await
     .ok()??;
-    Some(PageUser {
-        role: row.get("role"),
-        needs_2fa: row.get("needs_2fa"),
-    })
+    // Rôle et état de la 2FA chiffrés. Illisibles : traité comme une session invalide
+    let user_id: Uuid = row.get("user_id");
+    let org_id: Uuid = row.get("organization_id");
+    let read = async {
+        let key = crate::keys::org_key(state, org_id).await?;
+        let role = fields::open_role(
+            &key,
+            user_id,
+            &fields::USER_ROLE,
+            &row.get::<String, _>("role"),
+        )?;
+        let required = fields::open_bool(
+            &key,
+            org_id,
+            &fields::ORG_REQUIRE_2FA,
+            &row.get::<String, _>("require_2fa"),
+        )?;
+        let enabled = fields::open_bool(
+            &key,
+            user_id,
+            &fields::USER_TOTP_ENABLED,
+            &row.get::<String, _>("totp_enabled"),
+        )?;
+        Ok::<_, crate::error::AppError>(PageUser {
+            role,
+            needs_2fa: required && !enabled,
+        })
+    };
+    match read.await {
+        Ok(user) => Some(user),
+        Err(e) => {
+            tracing::error!("Session illisible : {e:?}");
+            None
+        }
+    }
 }

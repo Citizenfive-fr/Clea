@@ -3,7 +3,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{error::AppError, keys, org_settings, password, recovery, state::AppState, validation};
+use crate::{
+    error::AppError, fields, keys, org_settings, password, recovery, state::AppState, validation,
+};
 
 pub async fn page() -> Response {
     crate::routes::app::html_page("setup.html", false).await
@@ -65,11 +67,13 @@ pub async fn complete(
     let recovery_locked_key =
         recovery::lock_for_recovery(&recovery_key.public_key, org_id, &org_key)?;
 
+    let (recovery_at, recovery_source, recovery_notice) =
+        fields::seal_recovery_info(&org_key, org_id, "setup", false)?;
     sqlx::query(
         "INSERT INTO organizations
             (id, name, locked_key, recovery_locked_key, recovery_public_key,
-             recovery_created_at, recovery_source)
-         VALUES ($1, $2, $3, $4, $5, now(), 'setup')",
+             recovery_created_at, recovery_source, recovery_notice_pending, require_2fa)
+         VALUES ($1, $2, $3, $4, $5, $7, $8, $9, $6)",
     )
     .bind(org_id)
     .bind(org_settings::seal(
@@ -81,18 +85,59 @@ pub async fn complete(
     .bind(&locked_key)
     .bind(&recovery_locked_key)
     .bind(&recovery_key.public_key)
+    .bind(fields::seal_bool(
+        &org_key,
+        org_id,
+        &fields::ORG_REQUIRE_2FA,
+        false,
+    )?)
+    .bind(recovery_at)
+    .bind(recovery_source)
+    .bind(recovery_notice)
     .execute(&mut *tx)
     .await?;
 
+    // Email et nom chiffrés, avec leurs empreintes pour la connexion et l'unicité
     sqlx::query(
-        "INSERT INTO users (id, organization_id, email, password_hash, role, is_active, username)
-         VALUES ($1, $2, $3, $4, 'owner', TRUE, $5)",
+        "INSERT INTO users (id, organization_id, email, password_hash, role, username,
+                            email_hash, username_hash, totp_enabled, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(user_id)
     .bind(org_id)
-    .bind(email)
+    .bind(fields::seal(
+        &org_key,
+        user_id,
+        &fields::USER_EMAIL,
+        &email,
+    )?)
     .bind(password_hash)
-    .bind(username)
+    .bind(fields::seal(
+        &org_key,
+        user_id,
+        &fields::USER_ROLE,
+        "owner",
+    )?)
+    .bind(fields::seal(
+        &org_key,
+        user_id,
+        &fields::USER_USERNAME,
+        &username,
+    )?)
+    .bind(fields::index(&org_key, fields::INDEX_EMAIL, &email))
+    .bind(fields::index(&org_key, fields::INDEX_USERNAME, &username))
+    .bind(fields::seal_bool(
+        &org_key,
+        user_id,
+        &fields::USER_TOTP_ENABLED,
+        false,
+    )?)
+    .bind(fields::seal(
+        &org_key,
+        user_id,
+        &fields::USER_CREATED_AT,
+        &fields::now_text(),
+    )?)
     .execute(&mut *tx)
     .await?;
 

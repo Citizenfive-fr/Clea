@@ -39,6 +39,8 @@ Utilisation :
                                 La clé de sauvegarde est lue dans le fichier <clé>
   clea update-check             cherche une nouvelle version stable sur la forge
                                 (uniquement quand tu la lances, rien n'est installé)
+  clea audit                    affiche les 50 dernières actions du journal d'audit,
+                                déchiffré avec la clé maîtresse
   clea help                     affiche cette aide
 
 Les clés se donnent toujours dans un fichier, jamais tapées dans la commande.
@@ -67,6 +69,7 @@ pub enum Command {
     Restore(String, String),
     Console,
     UpdateCheck,
+    Audit,
 }
 
 /// Parses the arguments after the program name. Unknown input gives the usage text as error.
@@ -81,6 +84,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         [cmd] if cmd == "console" => Ok(Command::Console),
         [cmd] if cmd == "update-check" => Ok(Command::UpdateCheck),
         [cmd] if cmd == "backup-verify" => Ok(Command::BackupVerify),
+        [cmd] if cmd == "audit" => Ok(Command::Audit),
         [cmd, backup, file] if cmd == "restore" => {
             Ok(Command::Restore(backup.clone(), file.clone()))
         }
@@ -140,21 +144,27 @@ pub async fn recover(
         let key = recovery::unlock_with_recovery(&secret, id, &locked).map_err(message)?;
         let relocked = keys::lock_org_key(master_key, id, &key).map_err(message)?;
         let (new_recovery, recovery_locked) = renew_recovery(id, &key)?;
+        let (recovery_at, recovery_source, recovery_notice) =
+            crate::fields::seal_recovery_info(&key, id, "recover", true).map_err(message)?;
         sqlx::query(
             "UPDATE organizations
              SET locked_key = $1, recovery_locked_key = $2, recovery_public_key = $3,
-                 recovery_created_at = now(), recovery_source = 'recover',
-                 recovery_notice_pending = TRUE
+                 recovery_created_at = $5, recovery_source = $6, recovery_notice_pending = $7
              WHERE id = $4",
         )
         .bind(relocked)
         .bind(recovery_locked)
         .bind(&new_recovery.public_key)
         .bind(id)
+        .bind(recovery_at)
+        .bind(recovery_source)
+        .bind(recovery_notice)
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
-        audit(&mut tx, id, "master_key.recovered").await?;
+        crate::audit::log_in_tx(&mut tx, &key, id, None, "master_key.recovered")
+            .await
+            .map_err(message)?;
         recovered.push(Renewed {
             name: readable_name(&key, id, row.get("name")),
             new_recovery_key: new_recovery.secret_display,
@@ -192,19 +202,27 @@ pub async fn new_recovery_key(db: &PgPool, master_key: &str) -> Result<Vec<Renew
                 .to_string()
         })?;
         let (new_recovery, recovery_locked) = renew_recovery(id, &key)?;
+        let (recovery_at, recovery_source, recovery_notice) =
+            crate::fields::seal_recovery_info(&key, id, "new-recovery-key", true)
+                .map_err(message)?;
         sqlx::query(
             "UPDATE organizations
-             SET recovery_locked_key = $1, recovery_public_key = $2, recovery_created_at = now(),
-                 recovery_source = 'new-recovery-key', recovery_notice_pending = TRUE
+             SET recovery_locked_key = $1, recovery_public_key = $2, recovery_created_at = $4,
+                 recovery_source = $5, recovery_notice_pending = $6
              WHERE id = $3",
         )
         .bind(recovery_locked)
         .bind(&new_recovery.public_key)
         .bind(id)
+        .bind(recovery_at)
+        .bind(recovery_source)
+        .bind(recovery_notice)
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
-        audit(&mut tx, id, "recovery_key.recreated_by_host").await?;
+        crate::audit::log_in_tx(&mut tx, &key, id, None, "recovery_key.recreated_by_host")
+            .await
+            .map_err(message)?;
         renewed.push(Renewed {
             name: readable_name(&key, id, row.get("name")),
             new_recovery_key: new_recovery.secret_display,
@@ -262,26 +280,12 @@ pub async fn rotate_key(
             .execute(&mut *tx)
             .await
             .map_err(db_error)?;
-        audit(&mut tx, id, "master_key.rotated").await?;
+        crate::audit::log_in_tx(&mut tx, &key, id, None, "master_key.rotated")
+            .await
+            .map_err(message)?;
     }
     tx.commit().await.map_err(db_error)?;
     Ok(rows.len())
-}
-
-/// Audit entry written in the same transaction as the change: no change without its trace.
-/// No user: these commands are run by the host on the server, not through an account.
-async fn audit(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    org_id: Uuid,
-    action: &str,
-) -> Result<(), String> {
-    sqlx::query("INSERT INTO audit_logs (organization_id, action) VALUES ($1, $2)")
-        .bind(org_id)
-        .bind(action)
-        .execute(&mut **tx)
-        .await
-        .map_err(db_error)?;
-    Ok(())
 }
 
 /// New recovery key pair, and the organization key locked for it.
@@ -346,6 +350,7 @@ mod tests {
         );
         assert!(matches!(parse(&args(&["backup"])), Ok(Command::Backup)));
         assert!(matches!(parse(&args(&["console"])), Ok(Command::Console)));
+        assert!(matches!(parse(&args(&["audit"])), Ok(Command::Audit)));
         assert!(matches!(
             parse(&args(&["update-check"])),
             Ok(Command::UpdateCheck)

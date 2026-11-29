@@ -106,14 +106,45 @@ pub async fn new_recovery_key(db: &PgPool, config: &Config) -> Result<(), String
     Ok(())
 }
 
+/// Nombre d'entrées affichées par `clea audit`
+const AUDIT_LIMIT: usize = 50;
+
+/// `clea audit` : les dernières actions sensibles, déchiffrées avec la clé maîtresse.
+pub async fn audit(db: &PgPool, config: &Config) -> Result<(), String> {
+    let entries = crate::audit::read(db, &config.master_key, AUDIT_LIMIT).await?;
+    if entries.is_empty() {
+        say("Le journal d'audit est vide.");
+        return Ok(());
+    }
+    say(&format!(
+        "{} dernière(s) action(s), de la plus récente à la plus ancienne :",
+        entries.len()
+    ));
+    for e in &entries {
+        // Date lisible : « 2026-11-29 22:55 UTC »
+        let date = e
+            .created_at
+            .get(..16)
+            .unwrap_or(&e.created_at)
+            .replace('T', " ");
+        let who = e.user.as_deref().unwrap_or("serveur");
+        let what = match &e.resource_type {
+            Some(r) => format!("{} ({r})", e.action),
+            None => e.action.clone(),
+        };
+        println!("  {date} UTC  {what}  par {who}");
+    }
+    Ok(())
+}
+
 pub async fn backup(db: &PgPool, config: &Config) -> Result<(), String> {
     let dir = backup_dir(config)?;
-    let made = backup::run(db, &dir).await?;
+    let made = backup::run(db, &config.master_key, &dir).await?;
     say(&format!(
         "Sauvegarde faite : {} ({} octets).",
         made.file, made.size
     ));
-    match backup::purge(db, &dir).await {
+    match backup::purge(db, &config.master_key, &dir).await {
         Ok(0) => {}
         Ok(n) => say(&format!("{n} sauvegarde(s) expirée(s) supprimée(s).")),
         Err(e) => say(&format!(

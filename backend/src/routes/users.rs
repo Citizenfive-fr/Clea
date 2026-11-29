@@ -7,7 +7,7 @@ use serde::Serialize;
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{audit, error::AppError, session::AuthSession, state::AppState};
+use crate::{audit, error::AppError, fields, keys, session::AuthSession, state::AppState};
 
 #[derive(Serialize)]
 pub struct UserEntry {
@@ -15,7 +15,6 @@ pub struct UserEntry {
     pub email: String,
     pub username: Option<String>,
     pub role: String,
-    pub is_active: bool,
 }
 
 pub async fn list(
@@ -27,24 +26,40 @@ pub async fn list(
     }
 
     let rows = sqlx::query(
-        "SELECT id, email, username, role, is_active FROM users
-         WHERE organization_id = $1 ORDER BY created_at",
+        "SELECT id, email, username, role, created_at FROM users WHERE organization_id = $1",
     )
     .bind(session.org_id)
     .fetch_all(&state.db)
     .await?;
 
-    Ok(Json(
-        rows.iter()
-            .map(|r| UserEntry {
-                id: r.get("id"),
-                email: r.get("email"),
-                username: r.get("username"),
-                role: r.get("role"),
-                is_active: r.get("is_active"),
-            })
-            .collect(),
-    ))
+    // Valeurs chiffrées, déchiffrées ici ; tri par date d'arrivée après déchiffrement
+    let key = keys::org_key(&state, session.org_id).await?;
+    let mut users = rows
+        .iter()
+        .map(|r| {
+            let id: Uuid = r.get("id");
+            let created_at = fields::open(
+                &key,
+                id,
+                &fields::USER_CREATED_AT,
+                &r.get::<String, _>("created_at"),
+            )?;
+            let entry = UserEntry {
+                id,
+                email: fields::open(&key, id, &fields::USER_EMAIL, &r.get::<String, _>("email"))?,
+                username: fields::open_opt(
+                    &key,
+                    id,
+                    &fields::USER_USERNAME,
+                    r.get::<Option<String>, _>("username").as_deref(),
+                )?,
+                role: fields::open_role(&key, id, &fields::USER_ROLE, &r.get::<String, _>("role"))?,
+            };
+            Ok((created_at, entry))
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
+    users.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(Json(users.into_iter().map(|(_, entry)| entry).collect()))
 }
 
 pub async fn delete(
@@ -68,7 +83,12 @@ pub async fn delete(
         .await?
         .ok_or_else(|| AppError::NotFound("Utilisateur introuvable".into()))?;
 
-    let target_role: String = row.get("role");
+    let target_role = fields::open_role(
+        &keys::org_key(&state, session.org_id).await?,
+        user_id,
+        &fields::USER_ROLE,
+        &row.get::<String, _>("role"),
+    )?;
 
     // Admin can only delete members
     if session.role == "admin" && target_role != "member" {
@@ -84,8 +104,8 @@ pub async fn delete(
         .await?;
 
     audit::log(
-        &state.db,
-        Some(session.org_id),
+        &state,
+        session.org_id,
         Some(session.user_id),
         "user.delete",
         Some("user"),
@@ -114,7 +134,12 @@ pub async fn logout_sessions(
         .await?
         .ok_or_else(|| AppError::NotFound("Utilisateur introuvable".into()))?;
 
-    let target_role: String = row.get("role");
+    let target_role = fields::open_role(
+        &keys::org_key(&state, session.org_id).await?,
+        user_id,
+        &fields::USER_ROLE,
+        &row.get::<String, _>("role"),
+    )?;
 
     match session.role.as_str() {
         "owner" => {}
@@ -128,8 +153,8 @@ pub async fn logout_sessions(
         .await?;
 
     audit::log(
-        &state.db,
-        Some(session.org_id),
+        &state,
+        session.org_id,
         Some(session.user_id),
         "user.logout_sessions",
         Some("user"),

@@ -13,7 +13,7 @@ use crate::{
     audit,
     config::{INVITATION_HOURS, SESSION_HOURS},
     error::AppError,
-    keys, org_settings,
+    fields, keys, org_settings,
     session::AuthSession,
     state::AppState,
     validation,
@@ -71,30 +71,42 @@ pub async fn get(
     }
 
     let org = sqlx::query(
-        "SELECT name, require_2fa, session_hours, invitation_hours,
-                to_char(recovery_created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
-                AS recovery_created_at
+        "SELECT name, require_2fa, session_hours, invitation_hours, recovery_created_at
          FROM organizations WHERE id = $1",
     )
     .bind(session.org_id)
     .fetch_one(&state.db)
     .await?;
 
-    let team = sqlx::query(
-        "SELECT count(*) AS total, count(*) FILTER (WHERE totp_enabled) AS with_2fa
-         FROM users WHERE organization_id = $1 AND is_active = TRUE",
-    )
-    .bind(session.org_id)
-    .fetch_one(&state.db)
-    .await?;
-
-    let my_2fa: bool = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = $1")
-        .bind(session.user_id)
-        .fetch_one(&state.db)
-        .await?;
-
     let key = keys::org_key(&state, session.org_id).await?;
     let org_id = session.org_id;
+
+    // État de la 2FA chiffré : compté après déchiffrement
+    let accounts = sqlx::query("SELECT id, totp_enabled FROM users WHERE organization_id = $1")
+        .bind(org_id)
+        .fetch_all(&state.db)
+        .await?;
+    let mut with_2fa = 0;
+    let mut my_2fa = false;
+    for account in &accounts {
+        let id: Uuid = account.get("id");
+        let enabled = fields::open_bool(
+            &key,
+            id,
+            &fields::USER_TOTP_ENABLED,
+            &account.get::<String, _>("totp_enabled"),
+        )?;
+        with_2fa += usize::from(enabled);
+        if id == session.user_id {
+            my_2fa = enabled;
+        }
+    }
+    let require_2fa = fields::open_bool(
+        &key,
+        org_id,
+        &fields::ORG_REQUIRE_2FA,
+        &org.get::<String, _>("require_2fa"),
+    )?;
     let name = org_settings::open(
         &key,
         org_id,
@@ -118,7 +130,7 @@ pub async fn get(
         "can_edit": session.role == "owner",
         "my_2fa": my_2fa,
         "name": name,
-        "require_2fa": org.get::<bool, _>("require_2fa"),
+        "require_2fa": require_2fa,
         "session_hours": session_hours,
         "invitation_hours": invitation_hours,
         "server": {
@@ -130,10 +142,15 @@ pub async fn get(
             "invitation_hours": [INVITATION_HOURS.start(), INVITATION_HOURS.end()],
         },
         "team": {
-            "total": team.get::<i64, _>("total"),
-            "with_2fa": team.get::<i64, _>("with_2fa"),
+            "total": accounts.len(),
+            "with_2fa": with_2fa,
         },
-        "recovery_created_at": org.get::<Option<String>, _>("recovery_created_at"),
+        "recovery_created_at": fields::open_opt(
+            &key,
+            org_id,
+            &fields::ORG_RECOVERY_CREATED_AT,
+            org.get::<Option<String>, _>("recovery_created_at").as_deref(),
+        )?,
     })))
 }
 
@@ -182,16 +199,11 @@ pub async fn update(
     )?;
 
     // Sans sa propre 2FA, la propriétaire se bloquerait elle-même
-    if payload.require_2fa {
-        let my_2fa: bool = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = $1")
-            .bind(session.user_id)
-            .fetch_one(&state.db)
-            .await?;
-        if !my_2fa {
-            return Err(AppError::BadRequest(
-                "Active d'abord ta propre 2FA dans Mon profil, puis rends-la obligatoire.".into(),
-            ));
-        }
+    if payload.require_2fa && !fields::totp_enabled(&state, session.org_id, session.user_id).await?
+    {
+        return Err(AppError::BadRequest(
+            "Active d'abord ta propre 2FA dans Mon profil, puis rends-la obligatoire.".into(),
+        ));
     }
 
     // Nom et durées chiffrés avec la clé de l'organisation
@@ -205,6 +217,8 @@ pub async fn update(
     let name = org_settings::seal(&key, org_id, org_settings::NAME, &name)?;
     let session_hours = seal_hours(org_settings::SESSION_HOURS, session_hours)?;
     let invitation_hours = seal_hours(org_settings::INVITATION_HOURS, invitation_hours)?;
+    let require_2fa =
+        fields::seal_bool(&key, org_id, &fields::ORG_REQUIRE_2FA, payload.require_2fa)?;
 
     sqlx::query(
         "UPDATE organizations
@@ -213,15 +227,15 @@ pub async fn update(
     )
     .bind(org_id)
     .bind(&name)
-    .bind(payload.require_2fa)
+    .bind(require_2fa)
     .bind(session_hours)
     .bind(invitation_hours)
     .execute(&state.db)
     .await?;
 
     audit::log(
-        &state.db,
-        Some(session.org_id),
+        &state,
+        session.org_id,
         Some(session.user_id),
         "organization.settings_update",
         Some("organization"),

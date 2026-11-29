@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{error::AppError, state::AppState};
+use crate::{error::AppError, fields, state::AppState};
 
 pub struct AuthSession {
     pub user_id: Uuid,
@@ -57,19 +57,34 @@ where
         let token_hash = hash_token(&token);
 
         let row = sqlx::query(
-            "SELECT s.user_id, u.organization_id, u.email, u.role, u.username,
-                    o.require_2fa AND NOT u.totp_enabled AS needs_2fa
+            "SELECT s.user_id, u.organization_id, u.email, u.role, u.username, u.totp_enabled,
+                    o.require_2fa
              FROM sessions s
              JOIN users u ON u.id = s.user_id
              JOIN organizations o ON o.id = u.organization_id
              WHERE s.token_hash = $1
-               AND s.expires_at > now()
-               AND u.is_active = TRUE",
+               AND s.expires_at > now()",
         )
         .bind(&token_hash)
         .fetch_optional(&state.db)
         .await?
         .ok_or_else(|| AppError::Unauthorized("Session invalide ou expirée".into()))?;
+
+        // Valeurs chiffrées : la clé de l'organisation est en cache après le premier usage
+        let user_id: Uuid = row.get("user_id");
+        let org_id: Uuid = row.get("organization_id");
+        let key = crate::keys::org_key(&state, org_id).await?;
+        let needs_2fa = fields::open_bool(
+            &key,
+            org_id,
+            &fields::ORG_REQUIRE_2FA,
+            &row.get::<String, _>("require_2fa"),
+        )? && !fields::open_bool(
+            &key,
+            user_id,
+            &fields::USER_TOTP_ENABLED,
+            &row.get::<String, _>("totp_enabled"),
+        )?;
 
         // Chemin complet (/api/...) : dans un routeur imbriqué, parts.uri a perdu son préfixe
         let path = parts
@@ -77,15 +92,33 @@ where
             .get::<OriginalUri>()
             .map(|uri| uri.path().to_owned())
             .unwrap_or_else(|| parts.uri.path().to_owned());
-        let needs_2fa: bool = row.get("needs_2fa");
         check_2fa(needs_2fa, &path)?;
 
+        let email = fields::open(
+            &key,
+            user_id,
+            &fields::USER_EMAIL,
+            &row.get::<String, _>("email"),
+        )?;
+        let username = fields::open_opt(
+            &key,
+            user_id,
+            &fields::USER_USERNAME,
+            row.get::<Option<String>, _>("username").as_deref(),
+        )?;
+        let role = fields::open_role(
+            &key,
+            user_id,
+            &fields::USER_ROLE,
+            &row.get::<String, _>("role"),
+        )?;
+
         Ok(AuthSession {
-            user_id: row.get("user_id"),
-            org_id: row.get("organization_id"),
-            email: row.get("email"),
-            role: row.get("role"),
-            username: row.get("username"),
+            user_id,
+            org_id,
+            email,
+            role,
+            username,
             needs_2fa,
         })
     }

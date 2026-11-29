@@ -5,6 +5,7 @@ mod commands;
 mod config;
 mod console;
 mod error;
+mod fields;
 mod keys;
 mod org_settings;
 mod password;
@@ -82,6 +83,7 @@ async fn main() {
         cli::Command::NewRecoveryKey => commands::new_recovery_key(&db, &config).await,
         cli::Command::Backup => commands::backup(&db, &config).await,
         cli::Command::BackupVerify => commands::backup_verify(&config),
+        cli::Command::Audit => commands::audit(&db, &config).await,
         cli::Command::Restore(file, key_file) => {
             commands::restore(&db, &config, std::path::Path::new(&file), &key_file).await
         }
@@ -102,6 +104,8 @@ async fn main() {
 async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
     keys::check_org_keys(&db, &config.master_key).await?;
     org_settings::encrypt_plain_fields(&db, &config.master_key).await?;
+    fields::encrypt_existing(&db, &config.master_key).await?;
+    backup::seal_settings(&db, &config.master_key).await?;
     // Kept until the server stops: tells the host commands that Cléa is running
     let _server_lock = commands::hold_server_lock(&db).await;
 
@@ -113,11 +117,9 @@ async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
         let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(3600));
         loop {
             interval.tick().await;
-            if let Err(e) = sqlx::query(
-                "DELETE FROM invitations WHERE expires_at < now() AND accepted_at IS NULL",
-            )
-            .execute(&db_cleanup)
-            .await
+            if let Err(e) = sqlx::query("DELETE FROM invitations WHERE expires_at < now()")
+                .execute(&db_cleanup)
+                .await
             {
                 tracing::warn!("Erreur nettoyage invitations : {}", e);
             }
@@ -134,11 +136,12 @@ async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
     // Background task: scheduled backups and deletion of expired ones
     if let Some(dir) = config.backup_dir.clone() {
         let db_backup = db.clone();
+        let master_key = config.master_key.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(900));
             loop {
                 interval.tick().await;
-                backup::scheduled(&db_backup, &dir).await;
+                backup::scheduled(&db_backup, &master_key, &dir).await;
             }
         });
     }
