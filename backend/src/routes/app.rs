@@ -1,5 +1,5 @@
 use axum::{
-    extract::State,
+    extract::{Path, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Redirect, Response},
 };
@@ -171,6 +171,25 @@ pub async fn doc_principes_fondamentaux_page(
 
 pub async fn doc_bases_legales_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     private_page(&state, &headers, "doc-bases-legales.html").await
+}
+
+/// Pages des étapes du parcours du Tableau de bord (méthode CNIL en 6 étapes). Liste fermée :
+/// seule une de ces pages peut être servie, une autre adresse donne 404.
+pub async fn demarche_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(step): Path<String>,
+) -> Response {
+    let file = match step.as_str() {
+        "pilote" => "demarche-pilote.html",
+        "cartographier" => "demarche-cartographier.html",
+        "prioriser" => "demarche-prioriser.html",
+        "risques" => "demarche-risques.html",
+        "processus" => "demarche-processus.html",
+        "documenter" => "demarche-documenter.html",
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    private_page(&state, &headers, file).await
 }
 
 pub async fn page(State(state): State<AppState>, headers: HeaderMap) -> Response {

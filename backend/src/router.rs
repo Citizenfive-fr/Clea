@@ -15,6 +15,7 @@ pub fn build(state: AppState) -> Router {
     Router::new()
         .route("/", get(routes::app::index_page))
         .route("/app", get(routes::app::page))
+        .route("/demarche/{step}", get(routes::app::demarche_page))
         .route("/team", get(routes::app::team_page))
         .route("/sauvegardes", get(routes::app::backups_page))
         .route("/profile", get(routes::app::profile_page))

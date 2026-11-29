@@ -10,56 +10,6 @@
   <style>
     .path-intro { max-width: 56rem; margin-inline: auto; }
 
-    /* Fox tracks in the snow: each theme is a halt on a winding trail, linked by paw prints
-       placed in JS along the trail. Without JS this stays a plain ordered list. */
-    .trail { position: relative; max-width: 56rem; margin: 0 auto; }
-    .trail__prints { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-    .trail__prints .print { opacity: 0.85; }
-    .trail__prints .print--soon { opacity: 0.22; }
-
-    .halts { list-style: none; padding: 1rem 0 3rem; }
-    .halt {
-      position: relative; z-index: 1;
-      display: grid; grid-template-columns: minmax(0, 1fr) 9rem minmax(0, 1fr); align-items: center;
-    }
-    .halt + .halt { margin-top: 3.5rem; }
-    .halt__ring { grid-row: 1; grid-column: 2; justify-self: start; }
-    .halt__text { grid-row: 1; grid-column: 1; text-align: right; align-items: flex-end; }
-    .halt:nth-child(even) .halt__ring { justify-self: end; }
-    .halt:nth-child(even) .halt__text { grid-column: 3; text-align: left; align-items: flex-start; }
-
-    /* The Cléa ring as a waypoint */
-    .halt__ring {
-      width: 1.6rem; height: 1.6rem; border-radius: 50%;
-      background: var(--bg);
-      box-shadow: inset 0 0 0 3px var(--brand-cyan), 0 0 0 6px var(--bg), 0 0 22px color-mix(in oklch, var(--brand-teal) 35%, transparent);
-      transition: box-shadow 0.2s;
-    }
-    .halt--soon .halt__ring {
-      box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--fg) 18%, transparent), 0 0 0 6px var(--bg);
-    }
-    .halt:has(a.halt__text:hover) .halt__ring,
-    .halt:has(a.halt__text:focus-visible) .halt__ring {
-      box-shadow: inset 0 0 0 3px var(--brand-teal), 0 0 0 6px var(--bg), 0 0 30px color-mix(in oklch, var(--brand-teal) 60%, transparent);
-    }
-
-    .halt__text { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem 0.5rem; border-radius: 0.5rem; }
-    .halt__num { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.1em; color: var(--brand-teal); }
-    .halt__title { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
-    .halt__desc { max-width: 30ch; font-size: 0.875rem; line-height: 1.55; color: var(--soft-fg); }
-    a.halt__text:hover .halt__title { text-decoration: underline; text-decoration-color: var(--brand-teal); text-underline-offset: 0.25em; }
-    a.halt__text:focus-visible { outline: 2px solid var(--brand-cyan); outline-offset: 4px; }
-    .halt--soon .halt__num, .halt--soon .halt__title { color: var(--soft-fg); }
-    .halt__soon { font-size: 0.75rem; font-style: italic; color: var(--soft-fg); }
-
-    /* Narrow screens: the trail runs down the left edge, text on its right */
-    @media (max-width: 820px) {
-      .halt, .halt:nth-child(even) { grid-template-columns: 3rem minmax(0, 1fr); }
-      .halt + .halt { margin-top: 2.5rem; }
-      .halt .halt__ring, .halt:nth-child(even) .halt__ring { grid-column: 1; justify-self: start; }
-      .halt .halt__text, .halt:nth-child(even) .halt__text { grid-column: 2; text-align: left; align-items: flex-start; }
-    }
-    @media (prefers-reduced-motion: reduce) { .halt__ring { transition: none; } }
   </style>
 </head>
 <body>
@@ -83,24 +33,6 @@
       </header>
 
       <div class="trail">
-        <svg class="trail__prints" aria-hidden="true" focusable="false">
-          <defs>
-            <!-- One fox track, toes pointing up (-y): oval overall, two long front toes close together,
-                 two side toes, a small chevron-shaped heel pad, a claw mark in front of each toe -->
-            <g id="paw" transform="scale(1.25)">
-              <ellipse cx="-1.15" cy="-3.1" rx="0.85" ry="1.9" transform="rotate(-5 -1.15 -3.1)" />
-              <ellipse cx="1.15" cy="-3.1" rx="0.85" ry="1.9" transform="rotate(5 1.15 -3.1)" />
-              <ellipse cx="-2.6" cy="-0.3" rx="0.8" ry="1.35" transform="rotate(-18 -2.6 -0.3)" />
-              <ellipse cx="2.6" cy="-0.3" rx="0.8" ry="1.35" transform="rotate(18 2.6 -0.3)" />
-              <path d="M -1.6 3.9 Q -1.75 2.25 0 1.95 Q 1.75 2.25 1.6 3.9 Q 0 4.55 -1.6 3.9 Z" />
-              <circle cx="-1.3" cy="-5.6" r="0.33" />
-              <circle cx="1.3" cy="-5.6" r="0.33" />
-              <circle cx="-3.2" cy="-2.15" r="0.28" />
-              <circle cx="3.2" cy="-2.15" r="0.28" />
-            </g>
-          </defs>
-          <g id="prints"></g>
-        </svg>
         <ol class="halts" aria-label="Les thèmes, dans l'ordre conseillé">
           <li class="halt">
             <span class="halt__ring" aria-hidden="true"></span>
@@ -192,71 +124,7 @@
   </div>
 </div>
 
-<script>
-  // Lays fox tracks along a soft winding trail between the halts, almost in a single line
-  // like a real fox walk. Colour follows the aurora from the first halt to the last.
-  (() => {
-    const trail = document.querySelector('.trail');
-    const layer = document.getElementById('prints');
-    const NS = 'http://www.w3.org/2000/svg';
-    const STEP = 30;   // distance between two prints (px)
-    const GAP = 26;    // keep the area around each ring clear
-    const SIDE = 1.5;  // a fox walks almost in a single line: tiny left/right shift
-    const AURORA = ['--brand-teal', '--brand-cyan', '--brand-lime', '--brand-pink'];
-
-    function auroraAt(f) {
-      const pos = Math.min(Math.max(f, 0), 1) * (AURORA.length - 1);
-      const i = Math.min(Math.floor(pos), AURORA.length - 2);
-      const r = Math.round((pos - i) * 100);
-      return `color-mix(in oklch, var(${AURORA[i]}) ${100 - r}%, var(${AURORA[i + 1]}) ${r}%)`;
-    }
-
-    function draw() {
-      const box = trail.getBoundingClientRect();
-      const halts = [...trail.querySelectorAll('.halt')];
-      const pts = halts.map((h) => {
-        const r = h.querySelector('.halt__ring').getBoundingClientRect();
-        return { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top };
-      });
-      trail.querySelector('.trail__prints').setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
-      layer.replaceChildren();
-      if (pts.length < 2) return;
-      const top = pts[0].y, height = pts[pts.length - 1].y - top || 1;
-
-      let foot = 0;
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i], b = pts[i + 1];
-        const midY = (a.y + b.y) / 2;
-        // Invisible measuring path: some browsers only measure paths that are in the page
-        const guide = document.createElementNS(NS, 'path');
-        guide.setAttribute('d', `M ${a.x} ${a.y} C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${b.y}`);
-        guide.setAttribute('fill', 'none');
-        layer.appendChild(guide);
-        const len = guide.getTotalLength();
-        const soon = halts[i + 1].classList.contains('halt--soon');
-
-        for (let s = GAP; s <= len - GAP; s += STEP) {
-          const p = guide.getPointAtLength(s);
-          const q = guide.getPointAtLength(Math.min(s + 1, len));
-          const angle = Math.atan2(q.y - p.y, q.x - p.x);
-          const side = foot++ % 2 ? SIDE : -SIDE;
-          const x = p.x - Math.sin(angle) * side;
-          const y = p.y + Math.cos(angle) * side;
-          const print = document.createElementNS(NS, 'use');
-          print.setAttribute('href', '#paw');
-          print.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(angle * 180 / Math.PI + 90).toFixed(1)})`);
-          print.setAttribute('class', soon ? 'print print--soon' : 'print');
-          print.style.fill = auroraAt((p.y - top) / height);
-          layer.appendChild(print);
-        }
-        guide.remove();
-      }
-    }
-
-    new ResizeObserver(draw).observe(trail);
-    document.fonts?.ready.then(draw);
-  })();
-</script>
+<script src="/js/trail.js"></script>
 <script src="/js/recovery-notice.js"></script>
 </body>
 </html>

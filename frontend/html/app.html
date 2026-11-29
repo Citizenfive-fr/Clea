@@ -28,59 +28,35 @@
     }
     .score__ring { position: relative; }
     .score__ring .track { stroke: color-mix(in oklch, var(--brand-lime) 28%, transparent); }
+    .score__ring .fill { stroke: var(--brand-teal); }
     .score__ring .dot { fill: color-mix(in oklch, var(--brand-lime) 24%, transparent); }
     .score__value { margin-top: 0.25rem; font-size: 1.875rem; font-weight: 600; letter-spacing: -0.03em; }
     .score__sub { margin-top: 0.25rem; max-width: 34rem; color: var(--soft-fg); font-size: 0.9375rem; }
-    .facts {
-      list-style: none; position: relative;
-      display: flex; flex-wrap: wrap; gap: 0.75rem 2.5rem;
-      margin-top: 1.5rem; padding-top: 1.5rem;
-      border-top: 1px solid var(--frost-line);
-    }
-    .facts li { display: flex; flex-direction: column; }
-    .facts strong { font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .facts span { font-size: 0.8125rem; color: var(--soft-fg); }
 
-    /* Modules */
-    .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
-    .mods { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
-    .mod {
-      position: relative;
-      display: flex; flex-direction: column; gap: 0.5rem;
-      padding: 1.25rem 1.375rem; border-radius: 1.25rem;
-      background: color-mix(in oklch, var(--card) 55%, transparent);
+    /* Parcours de conformité (méthode CNIL), posé directement sur la page comme les anciens modules */
+    /* Parcours dans un simple encadré (fond transparent), titre et progression centrés */
+    .journey {
+      padding: 2rem 2rem 1.75rem; border-radius: 1.5rem;
       box-shadow: inset 0 0 0 1px var(--frost-line);
     }
-    .mod__title { font-size: 1rem; font-weight: 600; }
-    .mod__desc { font-size: 0.875rem; line-height: 1.55; color: var(--soft-fg); flex: 1; }
-    .chip {
-      align-self: flex-start; margin-top: 0.25rem;
-      font-size: 0.75rem; font-weight: 500; color: var(--soft-fg);
-      padding: 0.15rem 0.65rem; border-radius: 999px;
-      box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--fg) 14%, transparent);
+    .journey__head { text-align: center; }
+    .journey__title { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
+    .journey__progress { margin-top: 0.25rem; font-size: 0.875rem; color: var(--soft-fg); font-variant-numeric: tabular-nums; }
+    .journey__source { text-align: center; font-size: 0.8125rem; color: var(--soft-fg); }
+    .journey__source a { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
+    /* Sans description sous les titres, les haltes sont plus courtes que dans Comprendre le RGPD :
+       plus d'écart entre elles pour garder des empreintes bien espacées (écrans larges seulement,
+       main.css garde la disposition des écrans étroits) */
+    @media (min-width: 821px) {
+      .journey .halt { grid-template-columns: minmax(0, 1fr) 12rem minmax(0, 1fr); }
+      .journey .halt + .halt { margin-top: 5rem; }
     }
-    .chip--open { color: var(--brand-teal); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--brand-teal) 45%, transparent); }
-
-    /* Available modules: the whole card is the link */
-    .mod__link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-    .mod__link:focus-visible { outline: none; }
-    .mod:has(.mod__link) { transition: box-shadow 0.2s, background-color 0.2s; }
-    .mod:has(.mod__link):hover { background: var(--frost-surface); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--brand-lime) 35%, transparent); }
-    .mod:has(.mod__link:focus-visible) { outline: 2px solid var(--brand-cyan); outline-offset: 2px; }
-
-    @media (min-width: 1200px) {
-      .mods { grid-template-columns: repeat(3, 1fr); }
-    }
-
 
     a:focus-visible { outline: 2px solid var(--brand-cyan); outline-offset: 2px; }
 
     @media (max-width: 860px) {
       .score { grid-template-columns: 1fr; gap: 1.25rem; padding: 1.5rem; }
-      .mods { grid-template-columns: 1fr; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .mod:has(.mod__link) { transition: none; }
+      .journey { padding: 1.5rem; }
     }
   </style>
 </head>
@@ -105,93 +81,118 @@
           </header>
 
           <section class="score" aria-labelledby="score-label">
-            <!-- The ring fills with the score: set the fill stroke-dasharray to "<202 * score> 251".
-                 No score yet, so only the track is drawn. -->
+            <!-- L'anneau se remplit avec l'avancement : stroke-dasharray du remplissage = "<202 × part faite> 251".
+                 Calculé à partir des étapes du parcours plus bas (script en fin de page) -->
             <svg class="score__ring" width="120" height="120" viewBox="0 0 100 100" aria-hidden="true">
               <circle class="track" cx="50" cy="50" r="40" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="202 251" transform="rotate(35 50 50)"/>
+              <circle class="fill" id="score-fill" cx="50" cy="50" r="40" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="28.9 251" transform="rotate(35 50 50)"/>
               <circle class="dot" cx="50" cy="50" r="12"/>
             </svg>
             <div>
-              <p class="label" id="score-label">Score de conformité</p>
-              <p class="score__value">Non évalué</p>
-              <p class="score__sub">Le score se calcule dès que ton registre des traitements contient un premier traitement.</p>
-              <ul class="facts" aria-label="Chiffres clés">
-                <li><strong>0</strong><span>traitement documenté</span></li>
-                <li id="team-fact" hidden><strong id="team-count"></strong><span id="team-label">membres dans l'équipe</span></li>
-                <li><strong>0</strong><span>alerte à traiter</span></li>
-              </ul>
+              <p class="label" id="score-label">Avancement de ta démarche</p>
+              <p class="score__value" id="score-value">14&nbsp;%</p>
+              <p class="score__sub" id="score-sub">1 étape sur 7 réalisée, d'après la méthode de la CNIL.</p>
             </div>
           </section>
 
-          <section aria-labelledby="modules-title">
-            <div class="section-head">
-              <h2 class="label" id="modules-title">Modules</h2>
+          <!-- Seule « Installer Cléa » est cochée : les autres étapes le seront quand leurs
+               modules existeront (pas de fausse progression) -->
+          <section class="journey" aria-labelledby="journey-title">
+            <header class="journey__head">
+              <h2 class="journey__title" id="journey-title">Ta démarche de conformité</h2>
+              <p class="journey__progress" id="journey-progress">1 étape sur 7</p>
+            </header>
+            <div class="trail">
+              <ol class="halts">
+                <li class="halt halt--done">
+                  <span class="halt__ring" aria-hidden="true"></span>
+                  <div class="halt__text">
+                    <span class="halt__num">01</span>
+                    <span class="halt__title">Installer Cléa</span>
+                    <span class="halt__state">Fait</span>
+                  </div>
+                </li>
+                <li class="halt halt--current" aria-current="step">
+                  <span class="halt__ring" aria-hidden="true"></span>
+                  <a href="/demarche/pilote" class="halt__text">
+                    <span class="halt__num">02</span>
+                    <span class="halt__title">Désigner un pilote</span>
+                    <span class="halt__state">Prochaine étape</span>
+                  </a>
+                </li>
+                <li class="halt halt--soon">
+                  <span class="halt__ring" aria-hidden="true"></span>
+                  <a href="/demarche/cartographier" class="halt__text">
+                    <span class="halt__num">03</span>
+                    <span class="halt__title">Cartographier tes traitements</span>
+                    <span class="halt__state">À faire</span>
+                  </a>
+                </li>
+                <li class="halt halt--soon">
+                  <span class="halt__ring" aria-hidden="true"></span>
+                  <a href="/demarche/prioriser" class="halt__text">
+                    <span class="halt__num">04</span>
+                    <span class="halt__title">Prioriser les actions</span>
+                    <span class="halt__state">À faire</span>
+                  </a>
+                </li>
+                <li class="halt halt--soon">
+                  <span class="halt__ring" aria-hidden="true"></span>
+                  <a href="/demarche/risques" class="halt__text">
+                    <span class="halt__num">05</span>
+                    <span class="halt__title">Gérer les risques</span>
+                    <span class="halt__state">À faire</span>
+                  </a>
+                </li>
+                <li class="halt halt--soon">
+                  <span class="halt__ring" aria-hidden="true"></span>
+                  <a href="/demarche/processus" class="halt__text">
+                    <span class="halt__num">06</span>
+                    <span class="halt__title">Organiser les processus internes</span>
+                    <span class="halt__state">À faire</span>
+                  </a>
+                </li>
+                <li class="halt halt--soon">
+                  <span class="halt__ring" aria-hidden="true"></span>
+                  <a href="/demarche/documenter" class="halt__text">
+                    <span class="halt__num">07</span>
+                    <span class="halt__title">Documenter la conformité</span>
+                    <span class="halt__state">À faire</span>
+                  </a>
+                </li>
+              </ol>
             </div>
-            <ul class="mods">
-              <li class="mod">
-                <h3 class="mod__title">Registre des traitements</h3>
-                <p class="mod__desc">Recense tes traitements de données : finalité, base légale, durée de conservation.</p>
-                <span class="chip">Bientôt</span>
-              </li>
-              <li class="mod">
-                <h3 class="mod__title">AIPD guidée</h3>
-                <p class="mod__desc">Évalue si un traitement nécessite une analyse d'impact, pas à pas.</p>
-                <span class="chip">Bientôt</span>
-              </li>
-              <li class="mod">
-                <h3 class="mod__title">Gestion des droits</h3>
-                <p class="mod__desc">Suis les demandes d'accès, de rectification, d'effacement et de portabilité.</p>
-                <span class="chip">Bientôt</span>
-              </li>
-              <li class="mod">
-                <h3 class="mod__title">Sous-traitance</h3>
-                <p class="mod__desc">Tes prestataires et tes éventuelles missions pour le compte de clients.</p>
-                <span class="chip">Bientôt</span>
-              </li>
-              <li class="mod">
-                <h3 class="mod__title"><a href="/documentation" class="mod__link">Comprendre le RGPD</a></h3>
-                <p class="mod__desc">Revois les notions clés du règlement, à ton rythme.</p>
-                <span class="chip chip--open" aria-hidden="true">Ouvrir</span>
-              </li>
-              <li class="mod">
-                <h3 class="mod__title"><a href="/actualites" class="mod__link">Actualités</a></h3>
-                <p class="mod__desc">Les dernières publications de la CNIL et de l'EDPB.</p>
-                <span class="chip chip--open" aria-hidden="true">Ouvrir</span>
-              </li>
-            </ul>
+            <p class="journey__source">D'après la méthode de la CNIL, <a href="https://www.cnil.fr/fr/principes-cles/rgpd-se-preparer-en-6-etapes" target="_blank" rel="noopener noreferrer">« RGPD : se préparer en 6 étapes »<span class="sr-only"> (s'ouvre dans un nouvel onglet)</span></a>.</p>
           </section>
         </div>
       </main>
     </div>
 
     <script>
+      // Avancement = part des étapes faites dans le parcours : une seule source, les étapes
+      updateProgress();
+      function updateProgress() {
+        const total = document.querySelectorAll('.journey .halt').length;
+        const done = document.querySelectorAll('.journey .halt--done').length;
+        if (!total) return;
+        const steps = `${done} étape${done > 1 ? 's' : ''} sur ${total}`;
+        document.getElementById('score-value').textContent = `${Math.round(done / total * 100)}\u00a0%`;
+        document.getElementById('score-fill').setAttribute('stroke-dasharray', `${(202 * done / total).toFixed(1)} 251`);
+        document.getElementById('score-sub').textContent = `${steps} réalisée${done > 1 ? 's' : ''}, d'après la méthode de la CNIL.`;
+        document.getElementById('journey-progress').textContent = steps;
+      }
+
       fetch('/api/auth/me')
         .then(r => { if (!r.ok) { window.location.href = '/login'; return null; } return r.json(); })
         .then(u => {
           if (!u) return;
           const name = u.username || u.email.split('@')[0];
           document.getElementById('greeting').textContent = `Bonjour, ${name}`;
-
-          if (u.role !== 'member') {
-            loadTeamCount();
-          }
         })
         .catch(() => window.location.href = '/login');
-
-      // Members cannot list users: the team figure stays hidden for them
-      function loadTeamCount() {
-        fetch('/api/users')
-          .then(r => { if (!r.ok) throw new Error(); return r.json(); })
-          .then(users => {
-            const n = users.length;
-            document.getElementById('team-count').textContent = n;
-            document.getElementById('team-label').textContent = n > 1 ? "membres dans l'équipe" : "membre dans l'équipe";
-            document.getElementById('team-fact').hidden = false;
-          })
-          .catch(() => {});
-      }
     </script>
   </div>
+  <script src="/js/trail.js"></script>
   <script src="/js/recovery-notice.js"></script>
 </body>
 </html>
