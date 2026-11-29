@@ -7,6 +7,7 @@ const PASSWORD_MIN: usize = 12;
 const PASSWORD_MAX: usize = 128;
 const USERNAME_MAX: usize = 50;
 const EMAIL_MAX: usize = 254;
+const ORG_NAME_MAX: usize = 100;
 
 pub fn password(password: &str) -> Result<(), AppError> {
     let len = password.chars().count();
@@ -33,6 +34,18 @@ pub fn username(raw: &str) -> Result<String, AppError> {
         )));
     }
     Ok(username.to_string())
+}
+
+/// Renvoie le nom de l'organisation, sans espaces autour.
+pub fn org_name(raw: &str) -> Result<String, AppError> {
+    let name = raw.trim();
+    let len = name.chars().count();
+    if len == 0 || len > ORG_NAME_MAX || name.chars().any(char::is_control) {
+        return Err(AppError::BadRequest(format!(
+            "Le nom de l'organisation doit contenir entre 1 et {ORG_NAME_MAX} caractères"
+        )));
+    }
+    Ok(name.to_string())
 }
 
 /// Returns the trimmed, lowercased email.
@@ -89,5 +102,9 @@ mod tests {
         assert!(username("   ").is_err());
         assert!(username(&"a".repeat(51)).is_err());
         assert!(username("a\u{0}b").is_err());
+        assert_eq!(org_name("  Ma Boîte ").unwrap(), "Ma Boîte");
+        assert!(org_name(" ").is_err());
+        assert!(org_name(&"a".repeat(101)).is_err());
+        assert!(org_name("a\nb").is_err());
     }
 }

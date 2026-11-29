@@ -213,6 +213,13 @@
         <section class="block" id="securite" aria-labelledby="securite-title">
           <h2 class="block__title" id="securite-title">Sécurité</h2>
 
+          <div class="callout callout--warning" id="twofa-required" hidden>
+            <div class="callout__body">
+              <p class="callout__label">La 2FA est obligatoire dans ton organisation</p>
+              <p>Active-la ci-dessous pour accéder au reste de Cléa.</p>
+            </div>
+          </div>
+
           <div class="row row--top">
             <div class="row__head">
               <h3 class="row__label">Mot de passe</h3>
@@ -446,6 +453,7 @@
           { owner: 'Propriétaire', admin: 'Administrateur', member: 'Membre' }[u.role] || u.role;
         if (u.username) document.getElementById('username-input').value = u.username;
         totpEnabled = u.totp_enabled;
+        document.getElementById('twofa-required').hidden = !u.needs_2fa;
         renderTotpStatus();
         if (u.role === 'owner') loadRecoveryStatus();
       })
@@ -506,6 +514,7 @@
         });
         if (res.status === 204) {
           totpEnabled = true;
+          document.getElementById('twofa-required').hidden = true;
           document.getElementById('twofa-setup-panel').style.display = 'none';
           document.getElementById('twofa-confirm-code').value = '';
           renderTotpStatus();

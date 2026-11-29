@@ -175,6 +175,7 @@ pub async fn me(
         "username": session.username,
         "role": session.role,
         "totp_enabled": totp_enabled,
+        "needs_2fa": session.needs_2fa,
     })))
 }
 
@@ -249,8 +250,8 @@ pub async fn create_session(
     let token = random_token();
     let token_hash = hash_token(&token);
 
-    let expires_at =
-        OffsetDateTime::now_utc() + time::Duration::hours(state.config.session_duration_hours);
+    let hours = crate::routes::organization::session_hours(state, org_id).await?;
+    let expires_at = OffsetDateTime::now_utc() + time::Duration::hours(hours);
 
     sqlx::query(
         "INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)",
@@ -272,11 +273,7 @@ pub async fn create_session(
     )
     .await;
 
-    let headers = cookie_headers(
-        state.config.secure_cookies,
-        &token,
-        state.config.session_duration_hours * 3600,
-    );
+    let headers = cookie_headers(state.config.secure_cookies, &token, hours * 3600);
 
     Ok((
         StatusCode::OK,

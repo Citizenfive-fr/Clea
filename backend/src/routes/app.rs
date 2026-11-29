@@ -129,7 +129,7 @@ pub async fn index_page(State(state): State<AppState>, headers: HeaderMap) -> Re
     if !setup_done(&state).await {
         return Redirect::to("/setup").into_response();
     }
-    let signed_in = get_role(&state, &headers).await.is_some();
+    let signed_in = get_user(&state, &headers).await.is_some();
     let (cta_href, cta_label) = if signed_in {
         ("/app", "Ouvrir l'app")
     } else {
@@ -221,6 +221,10 @@ pub async fn backups_page(State(state): State<AppState>, headers: HeaderMap) -> 
     manager_page(&state, &headers, "sauvegardes.html").await
 }
 
+pub async fn administration_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    manager_page(&state, &headers, "administration.html").await
+}
+
 /// Script de la notification « clé de secours recréée ». Seule la propriétaire peut lire
 /// /api/recovery-key : pour les autres rôles, le serveur retire la balise de la page, ce qui
 /// évite une requête refusée (403) à chaque page.
@@ -228,10 +232,11 @@ const RECOVERY_NOTICE_TAG: &str = r#"<script src="/js/recovery-notice.js"></scri
 
 /// Pages for owners and admins only: a member is sent back to the dashboard.
 async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Response {
-    match get_role(state, headers).await {
+    match get_user(state, headers).await {
         None => Redirect::to("/login").into_response(),
-        Some(role) if role == "member" => Redirect::to("/app").into_response(),
-        Some(role) => {
+        Some(user) if user.needs_2fa => Redirect::to(PROFILE_FOR_2FA).into_response(),
+        Some(PageUser { role, .. }) if role == "member" => Redirect::to("/app").into_response(),
+        Some(PageUser { role, .. }) => {
             let notice = if role == "owner" {
                 RECOVERY_NOTICE_TAG
             } else {
@@ -248,9 +253,13 @@ async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
 }
 
 async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Response {
-    let Some(role) = get_role(state, headers).await else {
+    let Some(PageUser { role, needs_2fa }) = get_user(state, headers).await else {
         return Redirect::to("/login").into_response();
     };
+    // 2FA obligatoire pas encore activée : seule Mon profil est accessible, pour l'activer
+    if needs_2fa && file != "profile.html" {
+        return Redirect::to(PROFILE_FOR_2FA).into_response();
+    }
     // Members cannot manage the team: its sidebar link stays hidden for them
     let team_hidden = if role == "member" { " hidden" } else { "" };
     let notice = if role == "owner" {
@@ -269,17 +278,31 @@ async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
     .await
 }
 
-async fn get_role(state: &AppState, headers: &HeaderMap) -> Option<String> {
+/// Section 2FA de Mon profil, où l'on arrive quand la 2FA est obligatoire mais pas activée.
+const PROFILE_FOR_2FA: &str = "/profile#securite";
+
+struct PageUser {
+    role: String,
+    /// 2FA obligatoire dans l'organisation, pas encore activée par cette personne
+    needs_2fa: bool,
+}
+
+async fn get_user(state: &AppState, headers: &HeaderMap) -> Option<PageUser> {
     let token = extract_session_token(headers)?;
     let token_hash = hash_token(&token);
     let row = sqlx::query(
-        "SELECT u.role FROM sessions s
+        "SELECT u.role, o.require_2fa AND NOT u.totp_enabled AS needs_2fa
+         FROM sessions s
          JOIN users u ON u.id = s.user_id
+         JOIN organizations o ON o.id = u.organization_id
          WHERE s.token_hash = $1 AND s.expires_at > now() AND u.is_active = TRUE",
     )
     .bind(&token_hash)
     .fetch_optional(&state.db)
     .await
     .ok()??;
-    Some(row.get("role"))
+    Some(PageUser {
+        role: row.get("role"),
+        needs_2fa: row.get("needs_2fa"),
+    })
 }

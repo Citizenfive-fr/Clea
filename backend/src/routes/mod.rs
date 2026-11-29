@@ -4,6 +4,7 @@ pub mod backups;
 pub mod health;
 pub mod invitations;
 pub mod news;
+pub mod organization;
 pub mod recovery_key;
 pub mod setup;
 pub mod totp;
@@ -42,6 +43,10 @@ pub fn api_router() -> Router<AppState> {
         .route("/backups/settings", put(backups::update_settings))
         .route("/backups/run", post(backups::run))
         .route("/backups/files/{name}", get(backups::download))
+        .route(
+            "/organization",
+            get(organization::get).put(organization::update),
+        )
         .route("/users", get(users::list))
         .route("/users/{id}", axum::routing::delete(users::delete))
         .route(

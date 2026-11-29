@@ -1,4 +1,10 @@
-use std::env;
+use std::{env, ops::RangeInclusive};
+
+/// Durée d'une session, en heures : d'une heure à 7 jours. Même borne dans la base
+/// (migration organization_settings) et dans la page Administration.
+pub const SESSION_HOURS: RangeInclusive<i64> = 1..=168;
+/// Durée d'une invitation, en heures : d'une heure à 14 jours.
+pub const INVITATION_HOURS: RangeInclusive<i64> = 1..=336;
 
 #[derive(Clone)]
 pub struct Config {
@@ -23,8 +29,12 @@ impl Config {
         Ok(Self {
             database_url: require("DATABASE_URL")?,
             master_key,
-            session_duration_hours: optional_i64("SESSION_DURATION_HOURS", 24),
-            invitation_duration_hours: optional_i64("INVITATION_DURATION_HOURS", 72),
+            session_duration_hours: bounded_hours("SESSION_DURATION_HOURS", 24, SESSION_HOURS)?,
+            invitation_duration_hours: bounded_hours(
+                "INVITATION_DURATION_HOURS",
+                72,
+                INVITATION_HOURS,
+            )?,
             secure_cookies: std::env::var("SECURE_COOKIES").as_deref() == Ok("true"),
             trust_proxy: std::env::var("TRUST_PROXY").as_deref() == Ok("true"),
             backup_dir: env::var("BACKUP_DIR")
@@ -73,11 +83,29 @@ fn require(key: &str) -> Result<String, String> {
     env::var(key).map_err(|_| format!("Variable d'environnement manquante : {key}"))
 }
 
-fn optional_i64(key: &str, default: i64) -> i64 {
-    env::var(key)
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(default)
+/// Durée en heures lue dans l'environnement. Absente : la valeur par défaut. Illisible ou
+/// hors bornes : Cléa refuse de démarrer, plutôt que de prendre une valeur au hasard.
+fn bounded_hours(key: &str, default: i64, range: RangeInclusive<i64>) -> Result<i64, String> {
+    check_hours(key, env::var(key).ok().as_deref(), default, range)
+}
+
+fn check_hours(
+    key: &str,
+    value: Option<&str>,
+    default: i64,
+    range: RangeInclusive<i64>,
+) -> Result<i64, String> {
+    let Some(value) = value.map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(default);
+    };
+    match value.parse::<i64>() {
+        Ok(hours) if range.contains(&hours) => Ok(hours),
+        _ => Err(format!(
+            "{key} invalide : un nombre d'heures entre {} et {} est attendu",
+            range.start(),
+            range.end()
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -90,6 +118,20 @@ mod tests {
         let path = std::env::temp_dir().join(format!("clea-test-{}-{name}", std::process::id()));
         std::fs::write(&path, content).unwrap();
         path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn hours_are_bounded() {
+        assert_eq!(check_hours("H", None, 24, SESSION_HOURS), Ok(24));
+        assert_eq!(check_hours("H", Some(" "), 24, SESSION_HOURS), Ok(24));
+        assert_eq!(check_hours("H", Some("12"), 24, SESSION_HOURS), Ok(12));
+        assert_eq!(check_hours("H", Some("168"), 24, SESSION_HOURS), Ok(168));
+        for bad in ["0", "-5", "169", "abc", "9999999999999999999999"] {
+            assert!(
+                check_hours("H", Some(bad), 24, SESSION_HOURS).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

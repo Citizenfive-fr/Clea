@@ -98,8 +98,8 @@ pub async fn create(
     let token = random_token();
     let token_hash = hash_token(&token);
 
-    let expires_at =
-        OffsetDateTime::now_utc() + time::Duration::hours(state.config.invitation_duration_hours);
+    let hours = crate::routes::organization::invitation_hours(&state, session.org_id).await?;
+    let expires_at = OffsetDateTime::now_utc() + time::Duration::hours(hours);
 
     sqlx::query(
         "INSERT INTO invitations (id, organization_id, invited_by, email, role, token_hash, expires_at, username)

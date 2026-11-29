@@ -127,6 +127,16 @@ pub async fn disable(
     let limit_key = session.user_id.to_string();
     state.reauth_limiter.check(&limit_key).map_err(ban_error)?;
 
+    let required: bool = sqlx::query_scalar("SELECT require_2fa FROM organizations WHERE id = $1")
+        .bind(session.org_id)
+        .fetch_one(&state.db)
+        .await?;
+    if required {
+        return Err(AppError::BadRequest(
+            "La 2FA est obligatoire dans ton organisation : tu ne peux pas la désactiver.".into(),
+        ));
+    }
+
     let row = sqlx::query("SELECT password_hash FROM users WHERE id = $1")
         .bind(session.user_id)
         .fetch_one(&state.db)

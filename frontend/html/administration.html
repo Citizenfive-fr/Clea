@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Administration — Cléa</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/main.css">
+  <style>
+    .page-wrap { max-width: 800px; margin: 0 auto; padding: 1rem 0 2rem; }
+    .admin-section { margin-top: 1.5rem; padding: 1.5rem; }
+    .admin-section h2 { font-size: 1.05rem; font-weight: 600; margin-bottom: 1rem; }
+    .admin-section a { color: var(--brand-teal); text-decoration: underline; text-underline-offset: 2px; }
+    .admin-section a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+
+    /* Security overview */
+    .overview { display: grid; gap: 0.9rem; margin: 0; }
+    .overview div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 0.25rem 1rem; }
+    .overview dt { color: var(--soft-fg); font-size: 0.875rem; }
+    .overview dd { margin: 0; font-size: 0.925rem; line-height: 1.5; }
+    @media (max-width: 560px) { .overview div { grid-template-columns: minmax(0, 1fr); } }
+
+    /* Settings form */
+    .settings { display: grid; gap: 1.25rem; }
+    .settings fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 1.25rem; min-width: 0; }
+    .settings label { font-size: 0.875rem; font-weight: 500; display: block; margin-bottom: 0.375rem; }
+    .settings input[type="text"], .settings input[type="number"] {
+      width: 100%; max-width: 24rem; box-sizing: border-box; background: var(--field-bg);
+      border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.625rem 0.875rem;
+      font-size: 0.875rem; font-family: inherit; color: var(--fg); outline: none;
+    }
+    .settings input[type="number"] { max-width: 10rem; }
+    .settings input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 1px; }
+    .settings input:disabled { opacity: 0.6; cursor: not-allowed; }
+    .hint { font-size: 0.8rem; color: var(--soft-fg); line-height: 1.5; margin-top: 0.375rem; max-width: 36rem; }
+    .check { display: flex; gap: 0.625rem; align-items: flex-start; }
+    .check input { width: 1.15rem; height: 1.15rem; margin-top: 0.15rem; flex-shrink: 0; }
+    .check label { margin-bottom: 0; }
+    .readonly-note { font-size: 0.875rem; color: var(--soft-fg); margin-bottom: 1rem; }
+    .error-msg { color: var(--danger-fg); font-size: 0.85rem; }
+    .error-msg:empty, .ok-msg:empty { display: none; }
+    .ok-msg { color: var(--success-fg); font-size: 0.85rem; }
+    .settings .btn { justify-self: start; }
+  </style>
+</head>
+<body>
+  <a href="#main" class="sr-only sr-only--focusable">Aller au contenu</a>
+  <div class="page">
+    <div class="animated-bg" aria-hidden="true">
+      <div class="orb orb--cyan"></div>
+      <div class="orb orb--pink"></div>
+      <div class="orb orb--teal"></div>
+    </div>
+
+    <div class="app">
+      {{SIDEBAR:/administration}}
+      <main class="main" id="main">
+    <div class="page-wrap">
+      <header class="page-intro">
+        <p class="label">Administration</p>
+        <h1 class="page-intro__title">Ton organisation</h1>
+        <p class="page-intro__desc">
+          L'état de la sécurité de ton organisation et ses réglages. Les réglages du serveur
+          restent entre les mains de la personne qui l'héberge.
+        </p>
+      </header>
+
+      <section class="admin-section card" aria-labelledby="overview-title" aria-busy="true" id="overview-section">
+        <h2 id="overview-title">État de la sécurité</h2>
+        <dl class="overview">
+          <div>
+            <dt>Double authentification</dt>
+            <dd id="ov-2fa">…</dd>
+          </div>
+          <div>
+            <dt>Sauvegardes</dt>
+            <dd><span id="ov-backups">…</span> <a href="/sauvegardes">Voir les sauvegardes</a></dd>
+          </div>
+          <div>
+            <dt>Clé de secours</dt>
+            <dd id="ov-recovery">…</dd>
+          </div>
+          <div>
+            <dt>Équipe</dt>
+            <dd><span id="ov-team">…</span> <a href="/team">Gérer l'équipe</a></dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="admin-section card" aria-labelledby="settings-title">
+        <h2 id="settings-title" tabindex="-1">Réglages</h2>
+        <p class="readonly-note" id="readonly-note" hidden>
+          Seule la personne propriétaire de l'organisation peut modifier ces réglages.
+        </p>
+        <form class="settings" id="settings-form" novalidate>
+          <fieldset id="settings-fields" disabled>
+            <legend class="sr-only">Réglages de l'organisation</legend>
+            <div>
+              <label for="org-name">Nom de l'organisation</label>
+              <input type="text" id="org-name" maxlength="100" required autocomplete="organization">
+            </div>
+
+            <div>
+              <div class="check">
+                <input type="checkbox" id="require-2fa" aria-describedby="require-2fa-hint">
+                <label for="require-2fa">Rendre la double authentification obligatoire pour toute l'équipe</label>
+              </div>
+              <p class="hint" id="require-2fa-hint">
+                Une personne sans 2FA ne pourra plus qu'ouvrir Mon profil pour l'activer.
+              </p>
+            </div>
+
+            <div>
+              <label for="session-hours">Durée d'une session, en heures</label>
+              <input type="number" id="session-hours" inputmode="numeric" step="1" aria-describedby="session-hours-hint">
+              <p class="hint" id="session-hours-hint"></p>
+            </div>
+
+            <div>
+              <label for="invitation-hours">Durée de validité d'une invitation, en heures</label>
+              <input type="number" id="invitation-hours" inputmode="numeric" step="1" aria-describedby="invitation-hours-hint">
+              <p class="hint" id="invitation-hours-hint"></p>
+            </div>
+
+            <p class="error-msg" id="settings-error" role="alert"></p>
+            <p class="ok-msg" id="settings-ok" role="status" aria-live="polite"></p>
+            <button type="submit" class="btn btn--primary" id="settings-save">Enregistrer</button>
+          </fieldset>
+        </form>
+      </section>
+    </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let org = null;
+
+    function formatDate(iso) {
+      const d = new Date(iso);
+      return isNaN(d) ? iso : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function plural(n, one, many) { return `${n} ${n > 1 ? many : one}`; }
+
+    function settingsMessage(error, ok) {
+      $('settings-error').textContent = error || '';
+      $('settings-ok').textContent = ok || '';
+    }
+
+    function hoursHint(id, server, [min, max], when) {
+      $(id).textContent = `Vide : la valeur du serveur s'applique (${server} h). Entre ${min} et ${max} h. ${when}`;
+    }
+
+    async function loadOrganization() {
+      const res = await fetch('/api/organization').catch(() => null);
+      $('overview-section').setAttribute('aria-busy', 'false');
+      if (!res || !res.ok) {
+        const d = res ? await res.json().catch(() => ({})) : {};
+        $('ov-2fa').textContent = d.error || 'Impossible de charger les réglages.';
+        return;
+      }
+      org = await res.json();
+
+      // Overview
+      const { total, with_2fa } = org.team;
+      $('ov-2fa').textContent = `${with_2fa} sur ${plural(total, 'personne', 'personnes')} l'ont activée.`
+        + (org.require_2fa ? ' Elle est obligatoire.' : ' Elle est facultative.');
+      $('ov-team').textContent = plural(total, 'compte actif.', 'comptes actifs.');
+      $('ov-recovery').textContent = org.recovery_created_at
+        ? `Créée le ${formatDate(org.recovery_created_at)}.`
+        : 'Aucune.';
+      if (org.can_edit) {
+        const link = document.createElement('a');
+        link.href = '/profile#recovery-section';
+        link.textContent = 'La vérifier dans Mon profil';
+        $('ov-recovery').append(' ', link);
+      }
+
+      // Settings
+      $('org-name').value = org.name;
+      $('require-2fa').checked = org.require_2fa;
+      $('session-hours').value = org.session_hours ?? '';
+      $('invitation-hours').value = org.invitation_hours ?? '';
+      for (const [id, key] of [['session-hours', 'session_hours'], ['invitation-hours', 'invitation_hours']]) {
+        $(id).min = org.limits[key][0];
+        $(id).max = org.limits[key][1];
+        $(id).placeholder = String(org.server[key]);
+      }
+      hoursHint('session-hours-hint', org.server.session_hours, org.limits.session_hours,
+        'Compte pour les prochaines connexions.');
+      hoursHint('invitation-hours-hint', org.server.invitation_hours, org.limits.invitation_hours,
+        'Compte pour les prochaines invitations.');
+
+      $('readonly-note').hidden = org.can_edit;
+      $('settings-save').hidden = !org.can_edit;
+      $('settings-fields').disabled = !org.can_edit;
+      // Sans sa propre 2FA, la propriétaire ne peut pas la rendre obligatoire
+      if (org.can_edit && !org.my_2fa && !org.require_2fa) {
+        $('require-2fa').disabled = true;
+        $('require-2fa-hint').textContent = "Active d'abord ta propre 2FA dans Mon profil pour pouvoir la rendre obligatoire.";
+      }
+    }
+
+    async function loadBackups() {
+      const res = await fetch('/api/backups').catch(() => null);
+      if (!res || !res.ok) { $('ov-backups').textContent = 'État inconnu.'; return; }
+      const b = await res.json();
+      if (!b.configured) { $('ov-backups').textContent = 'Pas configurées sur ce serveur.'; return; }
+      if (!b.enabled) { $('ov-backups').textContent = 'Désactivées.'; return; }
+      const last = b.backups[0];
+      $('ov-backups').textContent = last
+        ? `Dernière le ${formatDate(last.at)}.` + (b.problems.length ? ' Un problème a été détecté.' : '')
+        : 'Aucune pour le moment.';
+    }
+
+    // Empty field: null (server value); otherwise a whole number, checked again by the server
+    function readHours(id, label) {
+      const raw = $(id).value.trim();
+      if (raw === '') return { value: null };
+      const n = Number(raw);
+      const [min, max] = [Number($(id).min), Number($(id).max)];
+      if (!Number.isInteger(n) || n < min || n > max) {
+        return { error: `${label} : un nombre entier entre ${min} et ${max}.`, field: id };
+      }
+      return { value: n };
+    }
+
+    $('settings-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!org || !org.can_edit) return;
+      settingsMessage();
+      const name = $('org-name').value.trim();
+      if (!name) { settingsMessage("Le nom de l'organisation est requis."); $('org-name').focus(); return; }
+      const session = readHours('session-hours', "Durée d'une session");
+      const invitation = readHours('invitation-hours', "Durée d'une invitation");
+      for (const check of [session, invitation]) {
+        if (check.error) { settingsMessage(check.error); $(check.field).focus(); return; }
+      }
+
+      $('settings-save').disabled = true;
+      const res = await fetch('/api/organization', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          require_2fa: $('require-2fa').checked,
+          session_hours: session.value,
+          invitation_hours: invitation.value,
+        }),
+      }).catch(() => null);
+      $('settings-save').disabled = false;
+      if (!res) { settingsMessage('Impossible de contacter le serveur.'); return; }
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        settingsMessage(d.error || 'Erreur.');
+        return;
+      }
+      await loadOrganization();
+      settingsMessage('', 'Réglages enregistrés.');
+    });
+
+    loadOrganization();
+    loadBackups();
+  </script>
+  <script src="/js/recovery-notice.js"></script>
+</body>
+</html>

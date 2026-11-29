@@ -44,9 +44,7 @@ pub async fn complete(
         return Err(AppError::Conflict("Setup déjà effectué".into()));
     }
 
-    if payload.org_name.trim().is_empty() {
-        return Err(AppError::BadRequest("Nom d'organisation requis".into()));
-    }
+    let org_name = validation::org_name(&payload.org_name)?;
     let username = validation::username(&payload.username)?;
     let email = validation::email(&payload.email)?;
     validation::password(&payload.password)?;
@@ -55,7 +53,7 @@ pub async fn complete(
 
     let org_id = Uuid::new_v4();
     let user_id = Uuid::new_v4();
-    let slug = Some(slugify(&payload.org_name))
+    let slug = Some(slugify(&org_name))
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "organisation".to_string());
 
@@ -77,7 +75,7 @@ pub async fn complete(
          VALUES ($1, $2, $3, $4, $5, $6, now(), 'setup')",
     )
     .bind(org_id)
-    .bind(payload.org_name.trim())
+    .bind(&org_name)
     .bind(slug)
     .bind(&locked_key)
     .bind(&recovery_locked_key)

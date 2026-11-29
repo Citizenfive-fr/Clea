@@ -1,0 +1,200 @@
+//! Page Administration : réglages de l'organisation.
+//!
+//! Propriétaire : modifie les réglages. Admin : les consulte. Membre : rien.
+//! Les réglages du serveur (variables d'environnement) servent de valeurs par défaut.
+
+use axum::{extract::State, http::StatusCode, Json};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sqlx::Row;
+use uuid::Uuid;
+
+use crate::{
+    audit,
+    config::{INVITATION_HOURS, SESSION_HOURS},
+    error::AppError,
+    session::AuthSession,
+    state::AppState,
+    validation,
+};
+
+/// Durée des nouvelles sessions de l'organisation : son réglage, sinon celui du serveur.
+pub async fn session_hours(state: &AppState, org_id: Uuid) -> Result<i64, AppError> {
+    let hours: Option<i32> =
+        sqlx::query_scalar("SELECT session_hours FROM organizations WHERE id = $1")
+            .bind(org_id)
+            .fetch_one(&state.db)
+            .await?;
+    Ok(hours
+        .map(i64::from)
+        .unwrap_or(state.config.session_duration_hours))
+}
+
+/// Durée des nouvelles invitations de l'organisation : son réglage, sinon celui du serveur.
+pub async fn invitation_hours(state: &AppState, org_id: Uuid) -> Result<i64, AppError> {
+    let hours: Option<i32> =
+        sqlx::query_scalar("SELECT invitation_hours FROM organizations WHERE id = $1")
+            .bind(org_id)
+            .fetch_one(&state.db)
+            .await?;
+    Ok(hours
+        .map(i64::from)
+        .unwrap_or(state.config.invitation_duration_hours))
+}
+
+/// GET /api/organization
+pub async fn get(
+    session: AuthSession,
+    State(state): State<AppState>,
+) -> Result<Json<Value>, AppError> {
+    if session.role == "member" {
+        return Err(AppError::Forbidden("Accès refusé".into()));
+    }
+
+    let org = sqlx::query(
+        "SELECT name, require_2fa, session_hours, invitation_hours,
+                to_char(recovery_created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                AS recovery_created_at
+         FROM organizations WHERE id = $1",
+    )
+    .bind(session.org_id)
+    .fetch_one(&state.db)
+    .await?;
+
+    let team = sqlx::query(
+        "SELECT count(*) AS total, count(*) FILTER (WHERE totp_enabled) AS with_2fa
+         FROM users WHERE organization_id = $1 AND is_active = TRUE",
+    )
+    .bind(session.org_id)
+    .fetch_one(&state.db)
+    .await?;
+
+    let my_2fa: bool = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = $1")
+        .bind(session.user_id)
+        .fetch_one(&state.db)
+        .await?;
+
+    Ok(Json(json!({
+        "can_edit": session.role == "owner",
+        "my_2fa": my_2fa,
+        "name": org.get::<String, _>("name"),
+        "require_2fa": org.get::<bool, _>("require_2fa"),
+        "session_hours": org.get::<Option<i32>, _>("session_hours"),
+        "invitation_hours": org.get::<Option<i32>, _>("invitation_hours"),
+        "server": {
+            "session_hours": state.config.session_duration_hours,
+            "invitation_hours": state.config.invitation_duration_hours,
+        },
+        "limits": {
+            "session_hours": [SESSION_HOURS.start(), SESSION_HOURS.end()],
+            "invitation_hours": [INVITATION_HOURS.start(), INVITATION_HOURS.end()],
+        },
+        "team": {
+            "total": team.get::<i64, _>("total"),
+            "with_2fa": team.get::<i64, _>("with_2fa"),
+        },
+        "recovery_created_at": org.get::<Option<String>, _>("recovery_created_at"),
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct SettingsPayload {
+    pub name: String,
+    pub require_2fa: bool,
+    /// `null` : la valeur du serveur s'applique
+    pub session_hours: Option<i64>,
+    pub invitation_hours: Option<i64>,
+}
+
+fn check_hours(
+    value: Option<i64>,
+    range: &std::ops::RangeInclusive<i64>,
+    what: &str,
+) -> Result<Option<i32>, AppError> {
+    match value {
+        None => Ok(None),
+        Some(h) if range.contains(&h) => Ok(i32::try_from(h).ok()),
+        Some(_) => Err(AppError::BadRequest(format!(
+            "{what} : entre {} et {} heures",
+            range.start(),
+            range.end()
+        ))),
+    }
+}
+
+/// PUT /api/organization (propriétaire seulement)
+pub async fn update(
+    session: AuthSession,
+    State(state): State<AppState>,
+    Json(payload): Json<SettingsPayload>,
+) -> Result<StatusCode, AppError> {
+    if session.role != "owner" {
+        return Err(AppError::Forbidden(
+            "Réservé au propriétaire de l'organisation".into(),
+        ));
+    }
+    let name = validation::org_name(&payload.name)?;
+    let session_hours = check_hours(payload.session_hours, &SESSION_HOURS, "Durée des sessions")?;
+    let invitation_hours = check_hours(
+        payload.invitation_hours,
+        &INVITATION_HOURS,
+        "Durée des invitations",
+    )?;
+
+    // Sans sa propre 2FA, la propriétaire se bloquerait elle-même
+    if payload.require_2fa {
+        let my_2fa: bool = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = $1")
+            .bind(session.user_id)
+            .fetch_one(&state.db)
+            .await?;
+        if !my_2fa {
+            return Err(AppError::BadRequest(
+                "Active d'abord ta propre 2FA dans Mon profil, puis rends-la obligatoire.".into(),
+            ));
+        }
+    }
+
+    sqlx::query(
+        "UPDATE organizations
+         SET name = $2, require_2fa = $3, session_hours = $4, invitation_hours = $5
+         WHERE id = $1",
+    )
+    .bind(session.org_id)
+    .bind(&name)
+    .bind(payload.require_2fa)
+    .bind(session_hours)
+    .bind(invitation_hours)
+    .execute(&state.db)
+    .await?;
+
+    audit::log(
+        &state.db,
+        Some(session.org_id),
+        Some(session.user_id),
+        "organization.settings_update",
+        Some("organization"),
+        Some(session.org_id),
+    )
+    .await;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hours_must_stay_in_bounds() {
+        assert_eq!(check_hours(None, &SESSION_HOURS, "x").unwrap(), None);
+        assert_eq!(check_hours(Some(1), &SESSION_HOURS, "x").unwrap(), Some(1));
+        assert_eq!(
+            check_hours(Some(168), &SESSION_HOURS, "x").unwrap(),
+            Some(168)
+        );
+        assert!(check_hours(Some(0), &SESSION_HOURS, "x").is_err());
+        assert!(check_hours(Some(169), &SESSION_HOURS, "x").is_err());
+        assert!(check_hours(Some(-1), &INVITATION_HOURS, "x").is_err());
+        assert!(check_hours(Some(i64::MAX), &INVITATION_HOURS, "x").is_err());
+    }
+}

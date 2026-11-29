@@ -1,5 +1,5 @@
 use axum::{
-    extract::{FromRef, FromRequestParts},
+    extract::{FromRef, FromRequestParts, OriginalUri},
     http::{
         header::{COOKIE, SET_COOKIE},
         request::Parts,
@@ -19,6 +19,26 @@ pub struct AuthSession {
     pub email: String,
     pub role: String,
     pub username: Option<String>,
+    /// La 2FA est obligatoire dans l'organisation et cette personne ne l'a pas encore activée
+    pub needs_2fa: bool,
+}
+
+/// Seules routes ouvertes à une personne qui doit encore activer sa 2FA : de quoi
+/// afficher Mon profil et activer la 2FA. Tout le reste est refusé.
+const ALLOWED_WITHOUT_2FA: &[&str] = &[
+    "/api/auth/me",
+    "/api/auth/2fa/setup",
+    "/api/auth/2fa/confirm",
+];
+
+/// Refuse une requête quand la 2FA obligatoire n'est pas encore activée.
+fn check_2fa(needs_2fa: bool, path: &str) -> Result<(), AppError> {
+    if needs_2fa && !ALLOWED_WITHOUT_2FA.contains(&path) {
+        return Err(AppError::Forbidden(
+            "La 2FA est obligatoire dans ton organisation : active-la dans Mon profil.".into(),
+        ));
+    }
+    Ok(())
 }
 
 impl<S> FromRequestParts<S> for AuthSession
@@ -37,9 +57,11 @@ where
         let token_hash = hash_token(&token);
 
         let row = sqlx::query(
-            "SELECT s.user_id, u.organization_id, u.email, u.role, u.username
+            "SELECT s.user_id, u.organization_id, u.email, u.role, u.username,
+                    o.require_2fa AND NOT u.totp_enabled AS needs_2fa
              FROM sessions s
              JOIN users u ON u.id = s.user_id
+             JOIN organizations o ON o.id = u.organization_id
              WHERE s.token_hash = $1
                AND s.expires_at > now()
                AND u.is_active = TRUE",
@@ -49,12 +71,22 @@ where
         .await?
         .ok_or_else(|| AppError::Unauthorized("Session invalide ou expirée".into()))?;
 
+        // Chemin complet (/api/...) : dans un routeur imbriqué, parts.uri a perdu son préfixe
+        let path = parts
+            .extensions
+            .get::<OriginalUri>()
+            .map(|uri| uri.path().to_owned())
+            .unwrap_or_else(|| parts.uri.path().to_owned());
+        let needs_2fa: bool = row.get("needs_2fa");
+        check_2fa(needs_2fa, &path)?;
+
         Ok(AuthSession {
             user_id: row.get("user_id"),
             org_id: row.get("organization_id"),
             email: row.get("email"),
             role: row.get("role"),
             username: row.get("username"),
+            needs_2fa,
         })
     }
 }
@@ -103,6 +135,23 @@ mod tests {
 
     /// Session and invitation tokens are stored hashed: the format must never change,
     /// or every stored session would stop matching.
+    #[test]
+    fn required_2fa_blocks_everything_but_its_activation() {
+        assert!(check_2fa(false, "/api/users").is_ok());
+        assert!(check_2fa(true, "/api/auth/2fa/setup").is_ok());
+        assert!(check_2fa(true, "/api/auth/2fa/confirm").is_ok());
+        assert!(check_2fa(true, "/api/auth/me").is_ok());
+        for path in [
+            "/api/users",
+            "/api/auth/2fa/disable",
+            "/api/organization",
+            "/api/auth/me/",
+            "",
+        ] {
+            assert!(check_2fa(true, path).is_err(), "{path}");
+        }
+    }
+
     #[test]
     fn token_hash_format_is_stable() {
         assert_eq!(
