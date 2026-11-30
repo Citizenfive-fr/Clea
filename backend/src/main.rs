@@ -106,13 +106,15 @@ async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
     org_settings::encrypt_plain_fields(&db, &config.master_key).await?;
     fields::encrypt_existing(&db, &config.master_key).await?;
     backup::seal_settings(&db, &config.master_key).await?;
+    audit::chain_existing(&db, &config.master_key).await?;
     // Kept until the server stops: tells the host commands that Cléa is running
     let _server_lock = commands::hold_server_lock(&db).await;
 
     tracing::info!("Base de données prête");
 
-    // Background task: clean expired sessions every hour
+    // Background task: clean expired sessions and old audit entries every hour
     let db_cleanup = db.clone();
+    let master_key_cleanup = config.master_key.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(3600));
         loop {
@@ -129,6 +131,13 @@ async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
             {
                 Ok(r) => tracing::debug!("Sessions expirées supprimées : {}", r.rows_affected()),
                 Err(e) => tracing::warn!("Erreur nettoyage sessions : {}", e),
+            }
+            match audit::purge(&db_cleanup, &master_key_cleanup).await {
+                Ok(0) => {}
+                Ok(n) => {
+                    tracing::info!("Journal d'audit : {n} entrée(s) trop ancienne(s) supprimée(s)")
+                }
+                Err(e) => tracing::warn!("Purge du journal d'audit échouée : {e}"),
             }
         }
     });

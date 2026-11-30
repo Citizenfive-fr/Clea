@@ -25,22 +25,30 @@ pub struct CheckQuery {
 pub async fn check(
     State(state): State<AppState>,
     Query(q): Query<CheckQuery>,
-) -> Result<StatusCode, AppError> {
+) -> Result<Json<serde_json::Value>, AppError> {
     let token_hash = hash_token(&q.token);
-    let valid: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM invitations WHERE token_hash = $1 AND expires_at > now())",
+    let org = sqlx::query(
+        "SELECT o.id, o.audit_retention_months FROM invitations i
+         JOIN organizations o ON o.id = i.organization_id
+         WHERE i.token_hash = $1 AND i.expires_at > now()",
     )
     .bind(&token_hash)
-    .fetch_one(&state.db)
-    .await?;
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| AppError::BadRequest("Invitation invalide ou expirée".into()))?;
 
-    if valid {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(AppError::BadRequest(
-            "Invitation invalide ou expirée".into(),
-        ))
-    }
+    // Durée de conservation du journal d'audit, pour l'information affichée avant de créer
+    // le compte
+    let org_id: Uuid = org.get("id");
+    let months = crate::audit::retention_months(
+        &keys::org_key(&state, org_id).await?,
+        org_id,
+        org.get::<Option<String>, _>("audit_retention_months")
+            .as_deref(),
+    )?;
+    Ok(Json(
+        serde_json::json!({ "audit_retention_months": months }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -240,7 +248,7 @@ pub async fn accept(
     audit::log(
         &state,
         org_id,
-        None,
+        Some(user_id),
         "invitation.accept",
         Some("user"),
         None,

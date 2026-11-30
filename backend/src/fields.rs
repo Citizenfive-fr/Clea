@@ -91,6 +91,12 @@ pub const AUDIT_CREATED_AT: Field = Field {
     column: "created_at",
 };
 
+/// Durée de conservation du journal d'audit, en mois (voir audit::retention_months)
+pub const ORG_AUDIT_RETENTION: Field = Field {
+    table: "organizations",
+    column: "audit_retention_months",
+};
+
 /// Informations sur la clé de secours (la clé elle-même est déjà verrouillée)
 pub const ORG_RECOVERY_CREATED_AT: Field = Field {
     table: "organizations",

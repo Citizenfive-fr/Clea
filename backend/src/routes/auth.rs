@@ -90,6 +90,13 @@ pub async fn login(
     if !found || !password_ok {
         state.login_ip_limiter.record_failure(&ip_key);
         state.login_email_limiter.record_failure(&email);
+        // Compte existant : l'échec va dans le journal de son organisation (en arrière-plan,
+        // pour que le temps de réponse soit le même qu'avec un email inconnu)
+        if found {
+            audit::log_in_background(&state, org_id, user_id, "auth.login_failed");
+        } else {
+            audit::log_unknown_login(&state);
+        }
         return Err(AppError::Unauthorized(
             "Email ou mot de passe incorrect".into(),
         ));

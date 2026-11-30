@@ -19,6 +19,7 @@ pub fn build(state: AppState) -> Router {
         .route("/team", get(routes::app::team_page))
         .route("/sauvegardes", get(routes::app::backups_page))
         .route("/administration", get(routes::app::administration_page))
+        .route("/administration/journal", get(routes::app::journal_page))
         .route("/profile", get(routes::app::profile_page))
         .route("/invite", get(routes::app::invite_page))
         .route("/documentation", get(routes::app::documentation_page))

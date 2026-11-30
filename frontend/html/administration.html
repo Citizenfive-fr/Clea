@@ -41,6 +41,7 @@
     .error-msg:empty, .ok-msg:empty { display: none; }
     .ok-msg { color: var(--success-fg); font-size: 0.85rem; }
     .settings .btn { justify-self: start; }
+
   </style>
 </head>
 <body>
@@ -122,12 +123,19 @@
               <p class="hint" id="invitation-hours-hint"></p>
             </div>
 
+            <div>
+              <label for="audit-months">Conservation du journal d'audit, en mois</label>
+              <input type="number" id="audit-months" inputmode="numeric" step="1" required aria-describedby="audit-months-hint">
+              <p class="hint" id="audit-months-hint"></p>
+            </div>
+
             <p class="error-msg" id="settings-error" role="alert"></p>
             <p class="ok-msg" id="settings-ok" role="status" aria-live="polite"></p>
             <button type="submit" class="btn btn--primary" id="settings-save">Enregistrer</button>
           </fieldset>
         </form>
       </section>
+
     </div>
       </main>
     </div>
@@ -192,6 +200,10 @@
         'Compte pour les prochaines connexions.');
       hoursHint('invitation-hours-hint', org.server.invitation_hours, org.limits.invitation_hours,
         'Compte pour les prochaines invitations.');
+      $('audit-months').value = org.audit_retention_months;
+      $('audit-months').min = org.limits.audit_retention_months[0];
+      $('audit-months').max = org.limits.audit_retention_months[1];
+      $('audit-months-hint').textContent = `Entre ${org.limits.audit_retention_months[0]} et ${org.limits.audit_retention_months[1]} mois (${org.audit_retention_default} par défaut). Les entrées plus anciennes sont supprimées automatiquement.`;
 
       $('readonly-note').hidden = org.can_edit;
       $('settings-save').hidden = !org.can_edit;
@@ -238,6 +250,13 @@
       for (const check of [session, invitation]) {
         if (check.error) { settingsMessage(check.error); $(check.field).focus(); return; }
       }
+      const months = Number($('audit-months').value);
+      const [minM, maxM] = [Number($('audit-months').min), Number($('audit-months').max)];
+      if (!Number.isInteger(months) || months < minM || months > maxM) {
+        settingsMessage(`Conservation du journal : un nombre entier de mois entre ${minM} et ${maxM}.`);
+        $('audit-months').focus();
+        return;
+      }
 
       $('settings-save').disabled = true;
       const res = await fetch('/api/organization', {
@@ -248,6 +267,7 @@
           require_2fa: $('require-2fa').checked,
           session_hours: session.value,
           invitation_hours: invitation.value,
+          audit_retention_months: months,
         }),
       }).catch(() => null);
       $('settings-save').disabled = false;

@@ -24,6 +24,10 @@ pub fn password(password: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Noms que Cléa affiche elle-même dans le journal d'audit : refusés comme nom
+/// d'utilisateur, pour qu'on ne puisse pas se faire passer pour eux.
+const RESERVED_USERNAMES: &[&str] = &["personne inconnue", "serveur", "compte supprimé"];
+
 /// Returns the trimmed username.
 pub fn username(raw: &str) -> Result<String, AppError> {
     let username = raw.trim();
@@ -32,6 +36,18 @@ pub fn username(raw: &str) -> Result<String, AppError> {
         return Err(AppError::BadRequest(format!(
             "Le nom d'utilisateur doit contenir entre 1 et {USERNAME_MAX} caractères"
         )));
+    }
+    // Comparaison sans majuscules, espaces en trop ni parenthèses autour
+    let bare: String = username
+        .trim_matches(|c: char| c == '(' || c == ')' || c.is_whitespace())
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    if RESERVED_USERNAMES.contains(&bare.as_str()) {
+        return Err(AppError::BadRequest(
+            "Ce nom est réservé par Cléa, choisis-en un autre".into(),
+        ));
     }
     Ok(username.to_string())
 }
@@ -102,6 +118,15 @@ mod tests {
         assert!(username("   ").is_err());
         assert!(username(&"a".repeat(51)).is_err());
         assert!(username("a\u{0}b").is_err());
+        for reserved in [
+            "Personne inconnue",
+            " (serveur) ",
+            "COMPTE  SUPPRIMÉ",
+            "(personne inconnue)",
+        ] {
+            assert!(username(reserved).is_err(), "{reserved}");
+        }
+        assert!(username("Serveuse").is_ok());
         assert_eq!(org_name("  Ma Boîte ").unwrap(), "Ma Boîte");
         assert!(org_name(" ").is_err());
         assert!(org_name(&"a".repeat(101)).is_err());

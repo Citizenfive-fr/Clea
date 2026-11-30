@@ -27,6 +27,7 @@
     .field input:focus { border-color: var(--primary); }
     .field input::placeholder { color: var(--muted-fg); }
     .hint { font-size: 0.75rem; color: var(--muted-fg); }
+    .invite-notice { font-size: 0.8125rem; color: var(--soft-fg); line-height: 1.5; margin-top: 1.25rem; }
     .invite-btn { width: 100%; margin-top: 1.5rem; padding: 0.75rem; font-size: 0.95rem; font-weight: 600; }
     .msg {
       border-radius: 8px; padding: 0.625rem 0.875rem;
@@ -60,8 +61,13 @@
             <label for="password_confirm">Confirmer</label>
             <input id="password_confirm" type="password" autocomplete="new-password" maxlength="128" required>
           </div>
+          <p class="invite-notice" id="audit-notice">
+            Tes actions sur Cléa sont enregistrées dans un journal d'audit. Il peut être lu par la
+            personne propriétaire de l'organisation et par la personne qui gère le serveur, et il
+            est gardé <span id="audit-months">6 mois</span>.
+          </p>
           <div class="msg error" id="form-error" role="alert"></div>
-          <button type="submit" class="btn invite-btn">Activer mon compte</button>
+          <button type="submit" class="btn invite-btn" aria-describedby="audit-notice">Activer mon compte</button>
         </form>
       </div>
     </div>
@@ -82,8 +88,14 @@
       showInvalid('Lien d\'invitation invalide.');
     } else {
       fetch(`/api/invitations/check?token=${encodeURIComponent(token)}`)
-        .then(r => {
-          if (!r.ok) showInvalid('Ce lien d\'invitation a déjà été utilisé ou a expiré.');
+        .then(async r => {
+          if (!r.ok) { showInvalid('Ce lien d\'invitation a déjà été utilisé ou a expiré.'); return; }
+          // Durée réelle de conservation du journal, choisie par l'organisation
+          const d = await r.json().catch(() => ({}));
+          const months = Number(d.audit_retention_months);
+          if (Number.isInteger(months) && months > 0) {
+            document.getElementById('audit-months').textContent = `${months} mois`;
+          }
         })
         .catch(() => showInvalid('Impossible de vérifier l\'invitation.'));
     }

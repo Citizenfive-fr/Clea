@@ -109,30 +109,65 @@ pub async fn new_recovery_key(db: &PgPool, config: &Config) -> Result<(), String
 /// Nombre d'entrées affichées par `clea audit`
 const AUDIT_LIMIT: usize = 50;
 
-/// `clea audit` : les dernières actions sensibles, déchiffrées avec la clé maîtresse.
+/// `clea audit` : les dernières actions sensibles, déchiffrées avec la clé maîtresse, et
+/// l'état de la chaîne du journal.
 pub async fn audit(db: &PgPool, config: &Config) -> Result<(), String> {
-    let entries = crate::audit::read(db, &config.master_key, AUDIT_LIMIT).await?;
-    if entries.is_empty() {
-        say("Le journal d'audit est vide.");
-        return Ok(());
-    }
-    say(&format!(
-        "{} dernière(s) action(s), de la plus récente à la plus ancienne :",
-        entries.len()
-    ));
-    for e in &entries {
-        // Date lisible : « 2026-11-29 22:55 UTC »
-        let date = e
-            .created_at
-            .get(..16)
-            .unwrap_or(&e.created_at)
-            .replace('T', " ");
-        let who = e.user.as_deref().unwrap_or("serveur");
-        let what = match &e.resource_type {
-            Some(r) => format!("{} ({r})", e.action),
-            None => e.action.clone(),
-        };
-        println!("  {date} UTC  {what}  par {who}");
+    let journals = crate::audit::read(db, &config.master_key, AUDIT_LIMIT).await?;
+    for (entries, integrity) in &journals {
+        match integrity.broken_at {
+            None if integrity.acknowledged.is_some() => {
+                let a = integrity
+                    .acknowledged
+                    .as_ref()
+                    .expect("vérifié juste avant");
+                say(&format!(
+                    "Journal intact depuis le constat de rupture du {} UTC par {} (la chaîne \
+                     cassait à l'entrée n° {}).",
+                    a.at.get(..16).unwrap_or(&a.at).replace('T', " "),
+                    a.by.as_deref().unwrap_or(crate::audit::SERVER),
+                    a.broken_seq
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| "?".into())
+                ))
+            }
+            None => say("Journal intact : aucune entrée supprimée, déplacée ou modifiée."),
+            Some(0) => {
+                say("Attention : des entrées ne sont pas chaînées. Relance Cléa pour les chaîner.")
+            }
+            Some(seq) => say(&format!(
+                "ATTENTION : le journal a été modifié. La chaîne casse à l'entrée n° {seq} : \
+                 une entrée a été supprimée, déplacée ou modifiée à cet endroit."
+            )),
+        }
+        if entries.is_empty() {
+            say("Le journal d'audit est vide.");
+            continue;
+        }
+        say(&format!(
+            "{} dernière(s) action(s), de la plus récente à la plus ancienne :",
+            entries.len()
+        ));
+        for e in entries {
+            // Date lisible : « 2026-11-29 22:55 UTC »
+            let date = e
+                .created_at
+                .get(..16)
+                .unwrap_or(&e.created_at)
+                .replace('T', " ");
+            let who = e.user.as_deref().unwrap_or(crate::audit::SERVER);
+            println!(
+                "  n° {:<5} {date} UTC  {}  par {who}",
+                e.seq,
+                crate::audit::label(&e.action)
+            );
+        }
+        if let Some(last) = &integrity.last_chain {
+            say(&format!(
+                "Empreinte de la dernière entrée : {last}\n\
+                 Note-la hors du serveur : si elle ne correspond plus un jour, des entrées \
+                 récentes ont été supprimées."
+            ));
+        }
     }
     Ok(())
 }

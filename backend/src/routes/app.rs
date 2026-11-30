@@ -228,10 +228,31 @@ pub async fn administration_page(State(state): State<AppState>, headers: HeaderM
     manager_page(&state, &headers, "administration.html").await
 }
 
+/// Journal d'audit : réservé à la personne propriétaire. Un admin est renvoyé vers
+/// Administration, un membre vers le tableau de bord.
+pub async fn journal_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    match get_user(&state, &headers).await {
+        Some(PageUser {
+            role,
+            needs_2fa: false,
+        }) if role == "admin" => Redirect::to("/administration").into_response(),
+        _ => manager_page(&state, &headers, "journal.html").await,
+    }
+}
+
 /// Script de la notification « clé de secours recréée ». Seule la propriétaire peut lire
 /// /api/recovery-key : pour les autres rôles, le serveur retire la balise de la page, ce qui
 /// évite une requête refusée (403) à chaque page.
 const RECOVERY_NOTICE_TAG: &str = r#"<script src="/js/recovery-notice.js"></script>"#;
+
+/// Liens réservés à la personne propriétaire (Journal d'audit) : cachés pour les autres.
+fn owner_hidden(role: &str) -> &'static str {
+    if role == "owner" {
+        ""
+    } else {
+        " hidden"
+    }
+}
 
 /// Pages for owners and admins only: a member is sent back to the dashboard.
 async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Response {
@@ -248,7 +269,11 @@ async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
             render_page(
                 file,
                 true,
-                &[("{{TEAM_HIDDEN}}", ""), (RECOVERY_NOTICE_TAG, notice)],
+                &[
+                    ("{{TEAM_HIDDEN}}", ""),
+                    ("{{OWNER_HIDDEN}}", owner_hidden(&role)),
+                    (RECOVERY_NOTICE_TAG, notice),
+                ],
             )
             .await
         }
@@ -275,6 +300,7 @@ async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
         true,
         &[
             ("{{TEAM_HIDDEN}}", team_hidden),
+            ("{{OWNER_HIDDEN}}", owner_hidden(&role)),
             (RECOVERY_NOTICE_TAG, notice),
         ],
     )

@@ -275,6 +275,7 @@ pub async fn verify(
     let Some(step) = matching_step(&secret_b32, &email, &payload.code)? else {
         state.totp_user_limiter.record_failure(&user_key);
         state.login_ip_limiter.record_failure(&ip_key);
+        crate::audit::log_in_background(&state, org_id, user_id, "auth.2fa_failed");
         return Err(AppError::Unauthorized("Code 2FA incorrect".into()));
     };
 
@@ -289,6 +290,7 @@ pub async fn verify(
     .await?
     .rows_affected();
     if accepted == 0 {
+        crate::audit::log_in_background(&state, org_id, user_id, "auth.2fa_replayed");
         return Err(AppError::Unauthorized("Code 2FA déjà utilisé".into()));
     }
 

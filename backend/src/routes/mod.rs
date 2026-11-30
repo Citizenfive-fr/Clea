@@ -47,6 +47,11 @@ pub fn api_router() -> Router<AppState> {
             "/organization",
             get(organization::get).put(organization::update),
         )
+        .route("/organization/audit", get(organization::audit_log))
+        .route(
+            "/organization/audit/acknowledge",
+            post(organization::acknowledge_audit_break),
+        )
         .route("/users", get(users::list))
         .route("/users/{id}", axum::routing::delete(users::delete))
         .route(

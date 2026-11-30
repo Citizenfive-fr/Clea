@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Journal d'audit — Cléa</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/main.css">
+  <style>
+    .page-wrap { max-width: 900px; margin: 0 auto; padding: 1rem 0 2rem; }
+    .journal-section { margin-top: 1.5rem; padding: 1.5rem; }
+    .journal-status { font-size: 0.95rem; margin-bottom: 1rem; }
+    .journal-status--ok { color: var(--success-fg); }
+    .journal-status--bad { color: var(--danger-fg); font-weight: 600; }
+    .journal-status--info { color: var(--soft-fg); }
+    .ack { margin-bottom: 1.25rem; }
+    .ack-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; margin-top: 0.75rem; }
+    .ack-form label { font-size: 0.8rem; color: var(--soft-fg); display: block; margin-bottom: 0.25rem; }
+    .ack-form input {
+      background: var(--field-bg); border: 1px solid var(--border); border-radius: 0.6rem;
+      padding: 0.5rem 0.625rem; font-size: 0.875rem; font-family: inherit; color: var(--fg);
+    }
+    .ack-form input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 1px; }
+    .error-msg { color: var(--danger-fg); font-size: 0.85rem; width: 100%; }
+    .error-msg:empty { display: none; }
+    .journal-scroll { overflow-x: auto; }
+    .journal { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    .journal th { text-align: left; font-weight: 500; color: var(--soft-fg); padding: 0.5rem 0.75rem 0.5rem 0; }
+    .journal td { padding: 0.55rem 0.75rem 0.55rem 0; border-top: 1px solid var(--frost-line); vertical-align: top; }
+    .journal td.when { white-space: nowrap; color: var(--soft-fg); font-variant-numeric: tabular-nums; }
+    .journal td.hash { font-family: var(--font-mono); font-size: 0.75rem; color: var(--soft-fg); overflow-wrap: anywhere; min-width: 14rem; }
+    .journal td.check { font-weight: 700; text-align: center; }
+    .check--ok { color: var(--success-fg); }
+    .check--bad { color: var(--danger-fg); }
+    .journal-more { margin-top: 1rem; }
+    .hint { font-size: 0.8rem; color: var(--soft-fg); line-height: 1.5; }
+
+    /* Filtres */
+    .filters { display: flex; flex-wrap: wrap; gap: 1rem 1.25rem; align-items: flex-end; margin-bottom: 1.25rem; }
+    .filters fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; }
+    .filters legend { font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem; padding: 0; }
+    .filters label { font-size: 0.8rem; color: var(--soft-fg); display: block; margin-bottom: 0.25rem; }
+    .filters input, .filters select {
+      background: var(--field-bg); border: 1px solid var(--border); border-radius: 0.6rem;
+      padding: 0.5rem 0.625rem; font-size: 0.875rem; font-family: inherit; color: var(--fg);
+    }
+    .filters select option { background: var(--bg); }
+    .filters input:focus, .filters select:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 1px; }
+    .filters .actions { display: flex; gap: 0.5rem; }
+  </style>
+</head>
+<body>
+  <a href="#main" class="sr-only sr-only--focusable">Aller au contenu</a>
+  <div class="page">
+    <div class="animated-bg" aria-hidden="true">
+      <div class="orb orb--cyan"></div>
+      <div class="orb orb--pink"></div>
+      <div class="orb orb--teal"></div>
+    </div>
+
+    <div class="app">
+      {{SIDEBAR:/administration/journal}}
+      <main class="main" id="main">
+    <div class="page-wrap">
+      <header class="page-intro">
+        <p class="label">Administration</p>
+        <h1 class="page-intro__title">Journal d'audit</h1>
+        <p class="page-intro__desc">
+          Les actions sensibles faites dans Cléa : connexions et échecs de connexion, comptes,
+          double authentification, clés et réglages. Chaque entrée est liée à la précédente : une
+          entrée supprimée, déplacée ou modifiée est repérée. Visible seulement par la personne
+          propriétaire.
+        </p>
+      </header>
+
+      <section class="journal-section card" aria-labelledby="journal-title" aria-busy="true" id="journal-section">
+        <h2 class="sr-only" id="journal-title">Entrées du journal</h2>
+        <p class="journal-status" id="journal-status" role="status" tabindex="-1"></p>
+        <div class="ack" id="ack" hidden>
+          <button type="button" class="btn btn--outline" id="ack-open" aria-expanded="false" aria-controls="ack-form">J'ai constaté cette rupture</button>
+          <form class="ack-form" id="ack-form" novalidate hidden>
+            <div>
+              <label for="ack-password">Ton mot de passe, pour confirmer</label>
+              <input type="password" id="ack-password" autocomplete="current-password" required>
+            </div>
+            <button type="submit" class="btn btn--primary">Confirmer le constat</button>
+            <p class="error-msg" id="ack-error" role="alert"></p>
+          </form>
+          <p class="hint" style="margin-top: 0.5rem">
+            Le constat est noté dans le journal. Une nouvelle rupture après lui redéclenchera l'alerte.
+          </p>
+        </div>
+
+        <form class="filters" id="filters" novalidate aria-label="Filtrer le journal">
+          <fieldset>
+            <legend>Dates</legend>
+            <div><label for="f-from">Du</label><input type="date" id="f-from"></div>
+            <div><label for="f-to">Au</label><input type="date" id="f-to"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Heures</legend>
+            <div><label for="f-hour-from">De</label><select id="f-hour-from"></select></div>
+            <div><label for="f-hour-to">À</label><select id="f-hour-to"></select></div>
+          </fieldset>
+          <div>
+            <label for="f-person">Personne</label>
+            <select id="f-person">
+              <option value="">Toutes</option>
+              <option value="unknown">Personne inconnue (échecs de connexion)</option>
+              <option value="server">Serveur (commandes de l'hébergeur)</option>
+            </select>
+          </div>
+          <div>
+            <label for="f-hash">Empreinte</label>
+            <input type="text" id="f-hash" inputmode="text" autocomplete="off" spellcheck="false"
+                   maxlength="64" placeholder="8 caractères ou plus" aria-describedby="f-hash-hint" style="font-family: var(--font-mono); width: 14rem">
+            <span class="sr-only" id="f-hash-hint">Colle une empreinte, ou seulement son début : au moins 8 caractères.</span>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn btn--primary">Filtrer</button>
+            <button type="button" class="btn btn--ghost" id="f-reset">Tout afficher</button>
+          </div>
+        </form>
+        <p class="hint" style="margin: -0.5rem 0 1rem">
+          De temps en temps, note hors de Cléa l'empreinte de l'entrée la plus récente (la première
+          ligne, sans filtre). Si elle ne se retrouve plus un jour dans le journal, des entrées
+          récentes ont été supprimées.
+        </p>
+        <div class="journal-scroll" id="journal-scroll" hidden>
+          <table class="journal">
+            <caption class="sr-only">Actions du journal d'audit, de la plus récente à la plus ancienne, avec leur empreinte et leur intégrité</caption>
+            <thead>
+              <tr><th scope="col">Date</th><th scope="col">Heure</th><th scope="col">Action</th><th scope="col">Personne</th><th scope="col">Empreinte</th><th scope="col">Intégrité</th></tr>
+            </thead>
+            <tbody id="journal-rows"></tbody>
+          </table>
+        </div>
+        <button type="button" class="btn btn--outline journal-more" id="journal-more" hidden>Afficher les entrées plus anciennes</button>
+        <p class="hint" id="journal-count" aria-live="polite" tabindex="-1"></p>
+      </section>
+    </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let oldest = null; // numéro de l'entrée la plus ancienne affichée
+    let shown = 0;
+
+    function parts(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return [iso, ''];
+      return [
+        d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+        d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+      ];
+    }
+
+    function row(e) {
+      const tr = document.createElement('tr');
+      const [date, time] = parts(e.at);
+      for (const [text, cls] of [[date, 'when'], [time, 'when'], [e.label, ''], [e.user ?? '(serveur)', '']]) {
+        const td = document.createElement('td');
+        if (cls) td.className = cls;
+        td.textContent = text;
+        tr.append(td);
+      }
+      const hash = document.createElement('td');
+      hash.className = 'hash';
+      hash.textContent = e.chain || '—';
+      tr.append(hash);
+
+      // Intégrité : un symbole et sa couleur, avec un texte lu par les lecteurs d'écran
+      const check = document.createElement('td');
+      check.className = 'check';
+      const mark = document.createElement('span');
+      mark.setAttribute('aria-hidden', 'true');
+      mark.className = e.intact ? 'check--ok' : 'check--bad';
+      mark.textContent = e.intact ? '✓' : '✗';
+      const said = document.createElement('span');
+      said.className = 'sr-only';
+      said.textContent = e.intact ? 'Entrée intègre' : "Problème d'intégrité";
+      check.append(mark, said);
+      tr.append(check);
+      return tr;
+    }
+
+    // Heures proposées : « — » (pas de limite) puis 0 h à 23 h
+    for (const id of ['f-hour-from', 'f-hour-to']) {
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = '—';
+      $(id).append(none);
+      for (let h = 0; h < 24; h++) {
+        const o = document.createElement('option');
+        o.value = String(h);
+        o.textContent = `${h} h`;
+        $(id).append(o);
+      }
+    }
+
+    let peopleLoaded = false;
+    function fillPeople(people) {
+      if (peopleLoaded) return;
+      peopleLoaded = true;
+      const anchor = $('f-person').querySelector('option[value="unknown"]');
+      for (const p of people) {
+        const o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = p.name;
+        $('f-person').insertBefore(o, anchor);
+      }
+    }
+
+    function filterParams() {
+      const params = new URLSearchParams();
+      const add = (name, id) => { const v = $(id).value; if (v !== '') params.set(name, v); };
+      add('from', 'f-from');
+      add('to', 'f-to');
+      add('hour_from', 'f-hour-from');
+      add('hour_to', 'f-hour-to');
+      add('person', 'f-person');
+      add('hash', 'f-hash');
+      params.set('tz', String(new Date().getTimezoneOffset()));
+      return params;
+    }
+
+    function isFiltered() {
+      return ['f-from', 'f-to', 'f-hour-from', 'f-hour-to', 'f-person', 'f-hash'].some(id => $(id).value !== '');
+    }
+
+    async function load() {
+      const params = filterParams();
+      if (oldest !== null) params.set('before', String(oldest));
+      const url = `/api/organization/audit?${params}`;
+      const res = await fetch(url).catch(() => null);
+      $('journal-section').setAttribute('aria-busy', 'false');
+      if (!res || !res.ok) { $('journal-status').textContent = 'Impossible de charger le journal.'; return; }
+      if (res.status === 400) {
+        const d = await res.json().catch(() => ({}));
+        $('journal-count').textContent = d.error || 'Filtre invalide.';
+        return;
+      }
+      const j = await res.json();
+      fillPeople(j.people || []);
+
+      if (oldest === null) {
+        const status = $('journal-status');
+        const ack = j.acknowledged;
+        if (!j.intact) {
+          status.className = 'journal-status journal-status--bad';
+          status.textContent = `Attention : le journal a été modifié. La chaîne casse à l'entrée n° ${j.broken_at}.`;
+        } else if (ack) {
+          const [date, time] = parts(ack.at);
+          status.className = 'journal-status journal-status--info';
+          status.textContent = `Journal intact depuis le constat de rupture du ${date} à ${time} par ${ack.by}`
+            + (ack.broken_seq ? ` (la chaîne cassait à l'entrée n° ${ack.broken_seq}).` : '.');
+        } else {
+          status.className = 'journal-status journal-status--ok';
+          status.textContent = 'Journal intact : aucune entrée supprimée, déplacée ou modifiée.';
+        }
+        $('ack').hidden = j.intact;
+        if (j.entries.length === 0 && !isFiltered()) status.textContent += ' Le journal est vide pour le moment.';
+      }
+
+      $('journal-rows').append(...j.entries.map(row));
+      shown += j.entries.length;
+      if (j.entries.length) oldest = j.entries[j.entries.length - 1].seq;
+      $('journal-scroll').hidden = shown === 0;
+      // Plus rien à charger : le bouton disparaît, le focus passe au compteur pour ne pas se perdre
+      const hadFocus = document.activeElement === $('journal-more');
+      $('journal-more').hidden = !j.has_more;
+      if (hadFocus && !j.has_more) $('journal-count').focus();
+      const scope = isFiltered() ? 'pour ces filtres' : 'tout le journal';
+      $('journal-count').textContent = shown
+        ? `${shown} entrée${shown > 1 ? 's' : ''} affichée${shown > 1 ? 's' : ''}${j.has_more ? '' : `, ${scope}`}.`
+        : (isFiltered() ? 'Aucune entrée pour ces filtres.' : '');
+    }
+
+    // Nouveau filtre : on repart des entrées les plus récentes
+    function restart() {
+      oldest = null;
+      shown = 0;
+      $('journal-rows').replaceChildren();
+      load();
+    }
+
+    $('filters').addEventListener('submit', (e) => { e.preventDefault(); restart(); });
+    $('f-reset').addEventListener('click', () => {
+      for (const id of ['f-from', 'f-to', 'f-hour-from', 'f-hour-to', 'f-person', 'f-hash']) $(id).value = '';
+      restart();
+    });
+    $('ack-open').addEventListener('click', () => {
+      const open = $('ack-form').hidden;
+      $('ack-form').hidden = !open;
+      $('ack-open').setAttribute('aria-expanded', String(open));
+      if (open) $('ack-password').focus();
+    });
+
+    $('ack-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('ack-error').textContent = '';
+      const password = $('ack-password').value;
+      if (!password) { $('ack-error').textContent = 'Ton mot de passe est requis.'; $('ack-password').focus(); return; }
+      const res = await fetch('/api/organization/audit/acknowledge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      }).catch(() => null);
+      $('ack-password').value = '';
+      if (!res) { $('ack-error').textContent = 'Impossible de contacter le serveur.'; return; }
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        $('ack-error').textContent = d.error || 'Erreur.';
+        $('ack-password').focus();
+        return;
+      }
+      $('ack-form').hidden = true;
+      $('ack-open').setAttribute('aria-expanded', 'false');
+      restart();
+      $('journal-status').focus();
+    });
+
+    $('journal-more').addEventListener('click', load);
+    load();
+  </script>
+  <script src="/js/recovery-notice.js"></script>
+</body>
+</html>
