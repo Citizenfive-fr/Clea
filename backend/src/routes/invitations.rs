@@ -105,6 +105,22 @@ pub async fn create(
         return Err(AppError::Conflict("Cet email est déjà utilisé".into()));
     }
 
+    // Une invitation encore valable existe déjà pour cet email : on n'en crée pas une
+    // deuxième (l'email est chiffré, on compare son empreinte)
+    let pending: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM invitations
+                       WHERE organization_id = $1 AND email_hash = $2 AND expires_at > now())",
+    )
+    .bind(session.org_id)
+    .bind(fields::index(&key, fields::INDEX_EMAIL, &email))
+    .fetch_one(&state.db)
+    .await?;
+    if pending {
+        return Err(AppError::Conflict(
+            "Une invitation est déjà en cours pour cet email".into(),
+        ));
+    }
+
     let token = random_token();
     let token_hash = hash_token(&token);
 
