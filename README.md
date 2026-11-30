@@ -54,10 +54,7 @@ Au premier lancement, Cléa **affiche une clé de secours** une seule fois. Il e
 
 ## À propos de l'IA
 
-Par souci de **transparence** : l'IA est utilisée sur ce projet, au strict minimum à chaque fois que celle-ci est nécessaire dans chacune des tâches citées juste après :
-
-- certaines tâches techniques ; 
-- les tâches répétitives.
+Par souci de **transparence** : l'IA est utilisée sur ce projet pour la partie technique.
 
 En revanche, **le travail juridique qui sous-tend Cléa est 100 % humain** et est le fruit de mes recherches, de mes lectures et de ma formation.
 
