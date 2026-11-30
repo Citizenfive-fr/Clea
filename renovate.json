@@ -11,10 +11,13 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "L'app manipule les fenêtres de Tauri avec gtk et webkit2gtk : elles doivent rester aux versions de Tauri et se mettent à jour avec lui",
+      "description": "L'app de bureau utilise gtk et webkit2gtk aux mêmes versions que Tauri : les trois vont ensemble. Tout est proposé dans une seule PR, et seulement après accord dans le tableau de bord, pour ne pas mettre à jour l'un sans les autres",
       "matchFileNames": ["desktop/Cargo.toml"],
-      "matchPackageNames": ["gtk", "webkit2gtk"],
-      "enabled": false
+      "matchPackageNames": ["tauri", "tauri-build", "tauri-plugin-opener", "gtk", "webkit2gtk"],
+      "groupName": "Tauri et GTK (app de bureau)",
+      "groupSlug": "tauri-gtk",
+      "separateMajorMinor": false,
+      "dependencyDashboardApproval": true
     }
   ],
   "customManagers": [
