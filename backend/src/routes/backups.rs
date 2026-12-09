@@ -349,7 +349,7 @@ pub async fn download(
     check_organization(&state, &session).await?;
 
     // Only an existing backup, or its fingerprint: never another file of the folder
-    let backup_name = name.strip_suffix(".sha256").unwrap_or(&name);
+    let backup_name = name.strip_suffix(".sha512").unwrap_or(&name);
     let exists = backup::is_backup_file_name(backup_name)
         && backup::list(dir)
             .map_err(|e| failed("Lecture des sauvegardes impossible", e))?

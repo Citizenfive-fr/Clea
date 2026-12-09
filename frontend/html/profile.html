@@ -266,12 +266,13 @@
               <!-- Setup panel (QR + confirm) -->
               <div class="twofa-setup-panel" id="twofa-setup-panel" style="display:none">
                 <p style="font-size:0.9rem;font-weight:600;margin-bottom:0.5rem">Configurer l'application d'authentification</p>
-                <p style="font-size:0.8rem;color:var(--muted-fg);margin-bottom:0">Scanne ce QR code avec Google Authenticator, Authy ou Bitwarden.</p>
+                <p style="font-size:0.8rem;color:var(--muted-fg);margin-bottom:0">Scanne ce QR code avec ton application d'authentification.</p>
                 <div class="qr-wrap">
                   <img id="twofa-qr" src="" alt="QR Code" width="180" height="180">
                   <div>
                     <p class="secret-hint" style="margin-bottom:0.375rem">Ou entre-le à la main :</p>
                     <div class="secret-code" id="twofa-secret"></div>
+                    <p class="secret-hint" style="margin-top:0.375rem;margin-bottom:0">Réglages à choisir : SHA-256, 6 chiffres, 30 secondes.</p>
                   </div>
                 </div>
                 <p style="font-size:0.85rem;margin-bottom:0.5rem">Entre le code affiché pour confirmer :</p>

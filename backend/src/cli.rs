@@ -35,7 +35,7 @@ Utilisation :
   clea backup                   fait une sauvegarde chiffrée dans BACKUP_DIR
   clea backup-verify            vérifie les empreintes des sauvegardes de BACKUP_DIR
   clea restore <fichier> <clé>  restaure la sauvegarde <fichier> (clea-….backup, avec
-                                son .sha256 à côté) dans une base neuve, sans setup.
+                                son .sha512 à côté) dans une base neuve, sans setup.
                                 La clé de sauvegarde est lue dans le fichier <clé>
   clea update-check             cherche une nouvelle version stable sur la forge
                                 (uniquement quand tu la lances, rien n'est installé)

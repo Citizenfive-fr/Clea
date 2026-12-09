@@ -221,7 +221,7 @@ pub async fn restore(
     say(&format!("Sauvegarde {} restaurée.", restored.file));
     if !restored.fingerprint_checked {
         say(
-            "Attention : pas de fichier d'empreinte (.sha256) à côté de la sauvegarde. \
+            "Attention : pas de fichier d'empreinte (.sha512) à côté de la sauvegarde. \
              Le déchiffrement a tout de même vérifié que le fichier n'était pas abîmé.",
         );
     }

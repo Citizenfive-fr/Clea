@@ -34,4 +34,5 @@ aes-gcm = { version = "0.11", features = ["zeroize"] }
 getrandom = "0.4"
 hkdf = "0.13"
 zeroize = "1"
-hpke = { version = "0.15", default-features = false, features = ["x25519", "alloc", "aes", "getrandom"] }
+# mlkem + nistp: post-quantum hybrid KEM ML-KEM-1024 + P-384 (recovery and backup keys)
+hpke = { version = "0.15", default-features = false, features = ["mlkem", "nistp", "alloc", "aes", "getrandom"] }

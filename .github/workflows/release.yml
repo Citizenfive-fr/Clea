@@ -87,7 +87,7 @@ jobs:
           docker rmi -f $(docker images -q "${IMAGE}") 2>/dev/null || true
 
   # App de bureau (.deb et AppImage), même version que la release, attachée à la release
-  # avec SHA256SUMS signé par la clé Cosign du dépôt
+  # avec SHA512SUMS signé par la clé Cosign du dépôt et par la clé SLH-DSA (slh-dsa.pub)
   desktop:
     runs-on: ubuntu-latest
     permissions:
@@ -144,20 +144,37 @@ jobs:
           mkdir dist
           cp desktop/target/release/bundle/deb/*.deb "dist/clea_${VERSION}_amd64.deb"
           cp desktop/target/release/bundle/appimage/*.AppImage "dist/clea_${VERSION}_amd64.AppImage"
-          cd dist && sha256sum clea_* > SHA256SUMS && cat SHA256SUMS
+          cd dist && sha512sum clea_* > SHA512SUMS && cat SHA512SUMS
 
-      # Une seule signature couvre les deux paquets : leurs SHA-256 sont dans SHA256SUMS
+      # Une seule signature couvre les deux paquets : leurs SHA-512 sont dans SHA512SUMS
       - name: Sign
         env:
           COSIGN_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-        run: cosign sign-blob --yes --key env://COSIGN_KEY --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
+        run: cosign sign-blob --yes --key env://COSIGN_KEY --bundle dist/SHA512SUMS.sigstore.json dist/SHA512SUMS
+
+      # Deuxième signature, post-quantique (SLH-DSA-SHA2-256s, FIPS 205), à côté de Cosign.
+      # Faite avec OpenSSL 3.5 ou plus récent : une version plus ancienne fait échouer la release.
+      - name: Sign (post-quantum)
+        env:
+          SLHDSA_KEY: ${{ secrets.SLHDSA_PRIVATE_KEY }}
+          SLHDSA_PASSWORD: ${{ secrets.SLHDSA_PASSWORD }}
+        run: |
+          openssl list -signature-algorithms | grep -qi 'slh-dsa-sha2-256s' \
+            || { echo "OpenSSL $(openssl version) ne gère pas SLH-DSA (3.5 minimum)"; exit 1; }
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$SLHDSA_KEY" > "$KEY_FILE"
+          openssl pkeyutl -sign -rawin -inkey "$KEY_FILE" -passin env:SLHDSA_PASSWORD \
+            -in dist/SHA512SUMS -out dist/SHA512SUMS.slhdsa
 
       # Vérifie comme le ferait une utilisatrice : une mauvaise signature fait échouer la release
       - name: Verify
         run: |
-          cosign verify-blob --key cosign.pub --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
-          cd dist && sha256sum -c SHA256SUMS
+          cosign verify-blob --key cosign.pub --bundle dist/SHA512SUMS.sigstore.json dist/SHA512SUMS
+          openssl pkeyutl -verify -rawin -pubin -inkey slh-dsa.pub \
+            -in dist/SHA512SUMS -sigfile dist/SHA512SUMS.slhdsa
+          cd dist && sha512sum -c SHA512SUMS
 
       - name: Attach to the release
         env:

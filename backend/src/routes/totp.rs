@@ -27,8 +27,9 @@ pub async fn setup(
     session: AuthSession,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, AppError> {
-    // Long-term secret: taken from the OS random source
-    let mut raw = [0u8; 20];
+    // Long-term secret: taken from the OS random source. 32 bytes, the output size of
+    // SHA-256 (RFC 6238 uses keys as long as the hash for HMAC-SHA256)
+    let mut raw = [0u8; 32];
     keys::fill_random(&mut raw);
 
     let secret_b32 = encode_secret(&raw)?;
@@ -350,12 +351,13 @@ fn decode_secret(secret_b32: &str) -> Result<Vec<u8>, AppError> {
         .map_err(|e| AppError::Internal(e.to_string()))
 }
 
-/// The one TOTP setting used everywhere: SHA-1, 6 digits, 30 s, issuer "Cléa".
-/// These are what authenticator apps expect; changing them breaks every enrolled account.
+/// The one TOTP setting used everywhere: HMAC-SHA256, 6 digits, 30 s, issuer "Cléa".
+/// SHA-256 and not SHA-1: the ANSSI guide (ANSSI-PG-083 v3.00, RègleMAC.1) does not accept
+/// a MAC built on SHA-1. Changing these breaks every enrolled account.
 fn new_totp(secret: Vec<u8>, email: &str) -> Result<totp_rs::Totp, AppError> {
     // Every setting written out, so a change of library defaults cannot slip in
     totp_rs::Builder::new()
-        .with_algorithm(totp_rs::Algorithm::SHA1)
+        .with_algorithm(totp_rs::Algorithm::SHA256)
         .with_digits(6)
         .with_skew(1)
         .with_step_duration(30)
@@ -374,22 +376,23 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 mod tests {
     use super::*;
 
-    /// Values made with totp-rs 5 and checked against RFC 6238: a library update must
-    /// give the same secret encoding, the same codes and the same otpauth link,
+    /// Codes from the SHA-256 test vectors of RFC 6238 (appendix B, last 6 digits): a library
+    /// update must give the same secret encoding, the same codes and the same otpauth link,
     /// or every enrolled authenticator app stops working.
     #[test]
     fn codes_and_link_stay_compatible_with_enrolled_apps() {
-        let raw: Vec<u8> = (1..=20).collect();
+        let raw = b"12345678901234567890123456789012".to_vec();
         let b32 = encode_secret(&raw).unwrap();
-        assert_eq!(b32, "AEBAGBAFAYDQQCIKBMGA2DQPCAIREEYU");
+        assert_eq!(b32, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA");
         assert_eq!(decode_secret(&b32).unwrap(), raw);
 
         let totp = new_totp(raw, "owner@test.local").unwrap();
-        assert_eq!(totp.generate(1_700_000_000).to_string(), "957349");
-        assert_eq!(totp.generate(2_000_000_010).to_string(), "542129");
+        assert_eq!(totp.generate(59).to_string(), "119246");
+        assert_eq!(totp.generate(1_111_111_109).to_string(), "084774");
+        assert_eq!(totp.generate(2_000_000_000).to_string(), "698825");
         assert_eq!(
             totp.to_url().unwrap(),
-            "otpauth://totp/Cl%C3%A9a:owner%40test.local?secret=AEBAGBAFAYDQQCIKBMGA2DQPCAIREEYU&issuer=Cl%C3%A9a"
+            "otpauth://totp/Cl%C3%A9a:owner%40test.local?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA&algorithm=SHA256&issuer=Cl%C3%A9a"
         );
         assert!(totp.to_qr_base64().is_ok());
     }

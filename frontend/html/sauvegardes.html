@@ -172,7 +172,7 @@
           </table>
           <p class="backup-note" id="backup-fingerprint-note" hidden>
             Garde l'empreinte avec chaque sauvegarde que tu copies : la commande
-            <code>sha256sum -c</code> vérifie alors que la copie est intacte, sans avoir besoin
+            <code>sha512sum -c</code> vérifie alors que la copie est intacte, sans avoir besoin
             de la clé.
           </p>
 
@@ -215,7 +215,7 @@
                 gère le serveur qui la lance, avec la commande <code>clea restore</code>.
               </p>
               <ol>
-                <li>Il faut le fichier de la sauvegarde, son empreinte (<code>.sha256</code>) et la même clé maîtresse qu'avant.</li>
+                <li>Il faut le fichier de la sauvegarde, son empreinte (<code>.sha512</code>) et la même clé maîtresse qu'avant.</li>
                 <li>Cléa est arrêtée et la sauvegarde est restaurée dans une base neuve.</li>
                 <li>Le propriétaire transmet sa clé de sauvegarde au dernier moment, sans l'envoyer par e-mail.</li>
                 <li>Tout le monde se reconnecte. Ce qui a été fait après la sauvegarde est perdu.</li>
@@ -331,7 +331,7 @@
             el('td', {}, b.can_manage
               ? el('span', { class: 'row-links' },
                 fileLink(file, 'Télécharger', ` la sauvegarde du ${date}`),
-                fileLink(`${file}.sha256`, 'Empreinte', ` de la sauvegarde du ${date}`))
+                fileLink(`${file}.sha512`, 'Empreinte', ` de la sauvegarde du ${date}`))
               : null));
         })
         : [el('tr', {}, el('td', { colspan: '3', style: 'color:var(--soft-fg)' }, 'Aucune sauvegarde pour le moment.'))]));

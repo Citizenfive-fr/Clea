@@ -426,7 +426,7 @@ pub async fn run(db: &PgPool, config: &Config) {
                     &style,
                     "Vérifier les empreintes des sauvegardes",
                     "Recalcule l'empreinte de chaque sauvegarde et la compare à son fichier
-                     .sha256. Ne demande aucune clé.",
+                     .sha512. Ne demande aucune clé.",
                 );
                 if let Some(dir) = &config.backup_dir {
                     show_backups(&style, dir);

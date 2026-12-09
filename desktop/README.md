@@ -33,16 +33,24 @@ Chaque release de Cléa propose l'app en deux formats :
   copie de WebKitGTK, qui ne se met à jour qu'avec une nouvelle AppImage : prends toujours
   la dernière.
 
-Pour vérifier un paquet, télécharge aussi `SHA256SUMS` et `SHA256SUMS.sigstore.json`, et
+Pour vérifier un paquet, télécharge aussi `SHA512SUMS` et `SHA512SUMS.sigstore.json`, et
 le fichier `cosign.pub` du dépôt, puis :
 
 ```bash
-cosign verify-blob --key cosign.pub --bundle SHA256SUMS.sigstore.json SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS
+cosign verify-blob --key cosign.pub --bundle SHA512SUMS.sigstore.json SHA512SUMS
+sha512sum -c --ignore-missing SHA512SUMS
 ```
 
 La première commande prouve que la liste des empreintes vient bien du projet, la seconde
 que ton fichier correspond à la liste.
+
+La liste est aussi signée avec une méthode post-quantique (SLH-DSA), qui résiste aux futurs
+ordinateurs quantiques. Pour la vérifier, il faut OpenSSL 3.5 ou plus récent,
+`SHA512SUMS.slhdsa` et le fichier `slh-dsa.pub` du dépôt :
+
+```bash
+openssl pkeyutl -verify -rawin -pubin -inkey slh-dsa.pub -in SHA512SUMS -sigfile SHA512SUMS.slhdsa
+```
 
 ## Compiler (Linux)
 

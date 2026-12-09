@@ -4,8 +4,9 @@
 //!   database, the private part is shown once to the owner. The server can make backups
 //!   but cannot read them back.
 //! - One backup = one file `clea-<date>-<id>.backup`, encrypted for the backup public key
-//!   (HPKE: X25519 + HKDF-SHA256 + AES-256-GCM), and its fingerprint next to it in
-//!   `<file>.sha256`, in the `sha256sum` format: a copy can be checked with `sha256sum -c`,
+//!   (HPKE, see `recovery.rs`: post-quantum hybrid ML-KEM-1024 + P-384), and its fingerprint
+//!   next to it in
+//!   `<file>.sha512`, in the `sha512sum` format: a copy can be checked with `sha512sum -c`,
 //!   without Cléa and without the key.
 //! - Sessions are not backed up: after a restore, everyone logs in again.
 
@@ -14,27 +15,27 @@ use std::path::Path;
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha512};
 use sqlx::{AssertSqlSafe, PgPool, Row};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::{
     error::AppError,
-    keys::{self, from_hex, to_hex},
-    recovery::{self, PrivateKey},
+    keys::{self, to_hex},
+    recovery::{self, Secret},
 };
 
 const DISPLAY_PREFIX: &str = "CLEA-BACKUP-KEY-";
 const CHECKSUM_DOMAIN: &[u8] = b"clea/backup-checksum/v1\0";
-const PUBLIC_PREFIX: &str = "b1:";
+const PUBLIC_LETTER: char = 'b';
 const HPKE_INFO: &[u8] = b"clea/backup/v1";
-const FILE_MAGIC: &[u8] = b"CLEA-BACKUP\x01";
-const PUBLIC_LEN: usize = 32;
-/// File header: magic || backup id || public key used. It is bound to the content (AAD).
-const HEADER_LEN: usize = 12 + 16 + PUBLIC_LEN;
+/// File header: magic (ends with the format version) || backup id || public key used.
+/// It is bound to the content (AAD).
+const FILE_MAGIC: &[u8] = b"CLEA-BACKUP\x02";
+const ID_LEN: usize = 16;
 const EXPORT_FORMAT: &str = "clea-export/1";
-const FINGERPRINT_EXT: &str = ".sha256";
+const FINGERPRINT_EXT: &str = ".sha512";
 
 /// Tables saved, in restore order (parents first).
 const TABLES: &[&str] = &[
@@ -59,15 +60,15 @@ pub struct NewBackupKey {
 }
 
 pub fn generate_key() -> NewBackupKey {
-    let (public_key, secret) = recovery::generate_pair();
+    let (public_key, secret) = recovery::new_pair();
     NewBackupKey {
-        public_key: format!("{PUBLIC_PREFIX}{}", to_hex(&public_key)),
+        public_key: recovery::to_text(PUBLIC_LETTER, &public_key),
         secret_display: recovery::display_with(DISPLAY_PREFIX, CHECKSUM_DOMAIN, &secret),
     }
 }
 
 /// A backup secret typed back (wiped from memory when dropped).
-pub struct BackupSecret(PrivateKey);
+pub struct BackupSecret(Secret);
 
 impl BackupSecret {
     pub fn parse(input: &str) -> Result<Self, AppError> {
@@ -75,7 +76,7 @@ impl BackupSecret {
     }
 
     pub fn public_key(&self) -> String {
-        format!("{PUBLIC_PREFIX}{}", to_hex(&recovery::public_of(&self.0)))
+        recovery::to_text(PUBLIC_LETTER, &self.0.public())
     }
 }
 
@@ -83,30 +84,28 @@ fn bad_secret(reason: &str) -> AppError {
     AppError::BadRequest(format!("Clé de sauvegarde mal recopiée ({reason})"))
 }
 
-fn public_key_bytes(public_key: &str) -> Result<Vec<u8>, String> {
-    public_key
-        .strip_prefix(PUBLIC_PREFIX)
-        .and_then(from_hex)
-        .filter(|b| b.len() == PUBLIC_LEN)
-        .ok_or_else(|| "Clé publique de sauvegarde invalide".to_string())
-}
-
 // --- Backup files ---
 
+fn header_len() -> usize {
+    FILE_MAGIC.len() + ID_LEN + recovery::public_len()
+}
+
 fn encrypt_file(public_key: &str, id: Uuid, plaintext: &[u8]) -> Result<Vec<u8>, String> {
+    let public = recovery::public_from_text(PUBLIC_LETTER, public_key)
+        .ok_or("Clé publique de sauvegarde invalide")?;
     let mut out = FILE_MAGIC.to_vec();
     out.extend_from_slice(id.as_bytes());
-    out.extend_from_slice(&public_key_bytes(public_key)?);
-    let sealed = recovery::seal(&out[FILE_MAGIC.len() + 16..], HPKE_INFO, &out, plaintext)
+    out.extend_from_slice(&public);
+    let sealed = recovery::seal(&public, HPKE_INFO, &out, plaintext)
         .map_err(|_| "Chiffrement de la sauvegarde échoué".to_string())?;
     out.extend_from_slice(&sealed);
     Ok(out)
 }
 
-/// Public key a backup file was made for (`b1:` format), read from its header.
+/// Public key a backup file was made for (`b2:` form), read from its header.
 fn file_public_key(data: &[u8]) -> Option<String> {
-    let header = data.get(..HEADER_LEN)?.strip_prefix(FILE_MAGIC)?;
-    Some(format!("{PUBLIC_PREFIX}{}", to_hex(&header[16..])))
+    let header = data.get(..header_len())?.strip_prefix(FILE_MAGIC)?;
+    Some(recovery::to_text(PUBLIC_LETTER, &header[ID_LEN..]))
 }
 
 fn decrypt_file(secret: &BackupSecret, data: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
@@ -118,7 +117,7 @@ fn decrypt_file(secret: &BackupSecret, data: &[u8]) -> Result<Zeroizing<Vec<u8>>
                 .into(),
         );
     }
-    let (header, sealed) = data.split_at(HEADER_LEN);
+    let (header, sealed) = data.split_at(header_len());
     recovery::open(&secret.0, HPKE_INFO, header, sealed)
         .map(Zeroizing::new)
         .map_err(|_| "Déchiffrement impossible : le fichier est abîmé.".into())
@@ -147,19 +146,19 @@ pub fn fingerprint_name(file: &str) -> String {
     format!("{file}{FINGERPRINT_EXT}")
 }
 
-fn sha256_hex(data: &[u8]) -> String {
-    to_hex(&Sha256::digest(data))
+fn sha512_hex(data: &[u8]) -> String {
+    to_hex(&Sha512::digest(data))
 }
 
-/// Fingerprint file content, in the `sha256sum` format.
+/// Fingerprint file content, in the `sha512sum` format.
 fn fingerprint_line(file: &str, data: &[u8]) -> String {
-    format!("{}  {file}\n", sha256_hex(data))
+    format!("{}  {file}\n", sha512_hex(data))
 }
 
-/// Fingerprint written in a `.sha256` file (the first word of the line).
+/// Fingerprint written in a `.sha512` file (the first word of the line).
 fn parse_fingerprint(content: &str) -> Option<String> {
     let hash = content.split_whitespace().next()?;
-    (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+    (hash.len() == 128 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
         .then(|| hash.to_ascii_lowercase())
 }
 
@@ -226,11 +225,11 @@ pub fn list(dir: &Path) -> Result<Vec<BackupFile>, String> {
             continue;
         };
         let data = std::fs::read(entry.path()).map_err(|e| format!("Lecture de {file} : {e}"))?;
-        let sha256 = sha256_hex(&data);
+        let digest = sha512_hex(&data);
         let fingerprint = match read_optional(&dir.join(fingerprint_name(&file)))? {
             None => Fingerprint::Missing,
             Some(content) => match parse_fingerprint(&String::from_utf8_lossy(&content)) {
-                Some(expected) if expected == sha256 => Fingerprint::Valid,
+                Some(expected) if expected == digest => Fingerprint::Valid,
                 _ => Fingerprint::Mismatch,
             },
         };
@@ -265,7 +264,7 @@ pub fn problems(backups: &[BackupFile]) -> Vec<String> {
 pub fn backups_using_key(dir: &Path, public_key: &str) -> Result<usize, String> {
     let mut count = 0;
     for b in list(dir)? {
-        let mut header = [0u8; HEADER_LEN];
+        let mut header = vec![0u8; header_len()];
         let mut file =
             std::fs::File::open(dir.join(&b.file)).map_err(|e| format!("{}: {e}", b.file))?;
         if std::io::Read::read_exact(&mut file, &mut header).is_ok()
@@ -671,7 +670,7 @@ fn last_month_day(now: DateTime<Utc>, day: u32) -> DateTime<Utc> {
 
 pub struct Restored {
     pub file: String,
-    /// The `.sha256` file was next to the backup and matched
+    /// The `.sha512` file was next to the backup and matched
     pub fingerprint_checked: bool,
     /// The current master key opens the organization key of the backup
     pub master_key_opens: bool,
@@ -696,7 +695,7 @@ pub async fn restore(
     let fingerprint_checked = match read_optional(&fingerprint_path)? {
         None => false,
         Some(content) => {
-            if parse_fingerprint(&String::from_utf8_lossy(&content)) != Some(sha256_hex(&data)) {
+            if parse_fingerprint(&String::from_utf8_lossy(&content)) != Some(sha512_hex(&data)) {
                 return Err(
                     "Le fichier a été modifié depuis sa création (l'empreinte ne \
                             correspond plus) : restauration refusée."
@@ -799,8 +798,8 @@ mod tests {
     #[test]
     fn backup_key_display_and_parse() {
         let new = generate_key();
-        assert!(new.secret_display.starts_with("CLEA-BACKUP-KEY-"));
-        assert!(new.public_key.starts_with("b1:"));
+        assert!(new.secret_display.starts_with("CLEA-BACKUP-KEY-V2-"));
+        assert!(new.public_key.starts_with("b2:"));
         let secret = BackupSecret::parse(&new.secret_display.to_lowercase()).unwrap();
         assert_eq!(secret.public_key(), new.public_key);
         // A recovery key is not a backup key
@@ -829,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn fingerprints_are_checked_like_sha256sum() {
+    fn fingerprints_are_checked_like_sha512sum() {
         let dir = temp_dir("list");
         let name = "clea-20261114-100000-1a2b3c4d.backup";
         std::fs::write(dir.join(name), b"data").unwrap();
@@ -873,7 +872,7 @@ mod tests {
         assert_eq!(delete_older_than(&dir, limit).unwrap(), 1);
         assert!(!dir.join("clea-20260101-000000-00000001.backup").exists());
         assert!(!dir
-            .join("clea-20260101-000000-00000001.backup.sha256")
+            .join("clea-20260101-000000-00000001.backup.sha512")
             .exists());
         assert!(dir.join("clea-20261110-000000-00000002.backup").exists());
         assert_eq!(delete_older_than(&dir, limit).unwrap(), 0);
@@ -921,7 +920,7 @@ mod tests {
         assert!(!is_backup_file_name("clea-../../x.backup"));
         assert!(!is_backup_file_name("clea-a/b.backup"));
         assert!(!is_backup_file_name(
-            "clea-20261114-100000-1a2b3c4d.backup.sha256"
+            "clea-20261114-100000-1a2b3c4d.backup.sha512"
         ));
         assert!(!is_backup_file_name("clea-x.backup.tmp"));
     }
