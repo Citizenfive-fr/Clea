@@ -7,9 +7,9 @@ edition = "2021"
 
 # Déjà utilisé par Tauri sous Linux : fenêtre « Enregistrer sous » des téléchargements
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.18"
+gtk = "0.19"
 # Pareil : page d'erreur quand le serveur ne répond pas
-webkit2gtk = "2.0"
+webkit2gtk = "3.0"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
