@@ -144,7 +144,7 @@
   </div>
 
   <script>
-    const $ = (id) => document.getElementById(id);
+    const byId = (id) => document.getElementById(id);
     let oldest = null; // numéro de l'entrée la plus ancienne affichée
     let shown = 0;
 
@@ -191,12 +191,12 @@
       const none = document.createElement('option');
       none.value = '';
       none.textContent = '—';
-      $(id).append(none);
+      byId(id).append(none);
       for (let h = 0; h < 24; h++) {
         const o = document.createElement('option');
         o.value = String(h);
         o.textContent = `${h} h`;
-        $(id).append(o);
+        byId(id).append(o);
       }
     }
 
@@ -204,18 +204,18 @@
     function fillPeople(people) {
       if (peopleLoaded) return;
       peopleLoaded = true;
-      const anchor = $('f-person').querySelector('option[value="unknown"]');
+      const anchor = byId('f-person').querySelector('option[value="unknown"]');
       for (const p of people) {
         const o = document.createElement('option');
         o.value = p.id;
         o.textContent = p.name;
-        $('f-person').insertBefore(o, anchor);
+        byId('f-person').insertBefore(o, anchor);
       }
     }
 
     function filterParams() {
       const params = new URLSearchParams();
-      const add = (name, id) => { const v = $(id).value; if (v !== '') params.set(name, v); };
+      const add = (name, id) => { const v = byId(id).value; if (v !== '') params.set(name, v); };
       add('from', 'f-from');
       add('to', 'f-to');
       add('hour_from', 'f-hour-from');
@@ -227,7 +227,7 @@
     }
 
     function isFiltered() {
-      return ['f-from', 'f-to', 'f-hour-from', 'f-hour-to', 'f-person', 'f-hash'].some(id => $(id).value !== '');
+      return ['f-from', 'f-to', 'f-hour-from', 'f-hour-to', 'f-person', 'f-hash'].some(id => byId(id).value !== '');
     }
 
     async function load() {
@@ -235,18 +235,18 @@
       if (oldest !== null) params.set('before', String(oldest));
       const url = `/api/organization/audit?${params}`;
       const res = await fetch(url).catch(() => null);
-      $('journal-section').setAttribute('aria-busy', 'false');
-      if (!res || !res.ok) { $('journal-status').textContent = 'Impossible de charger le journal.'; return; }
+      byId('journal-section').setAttribute('aria-busy', 'false');
+      if (!res || !res.ok) { byId('journal-status').textContent = 'Impossible de charger le journal.'; return; }
       if (res.status === 400) {
         const d = await res.json().catch(() => ({}));
-        $('journal-count').textContent = d.error || 'Filtre invalide.';
+        byId('journal-count').textContent = d.error || 'Filtre invalide.';
         return;
       }
       const j = await res.json();
       fillPeople(j.people || []);
 
       if (oldest === null) {
-        const status = $('journal-status');
+        const status = byId('journal-status');
         const ack = j.acknowledged;
         if (!j.intact) {
           status.className = 'journal-status journal-status--bad';
@@ -260,20 +260,20 @@
           status.className = 'journal-status journal-status--ok';
           status.textContent = 'Journal intact : aucune entrée supprimée, déplacée ou modifiée.';
         }
-        $('ack').hidden = j.intact;
+        byId('ack').hidden = j.intact;
         if (j.entries.length === 0 && !isFiltered()) status.textContent += ' Le journal est vide pour le moment.';
       }
 
-      $('journal-rows').append(...j.entries.map(row));
+      byId('journal-rows').append(...j.entries.map(row));
       shown += j.entries.length;
       if (j.entries.length) oldest = j.entries[j.entries.length - 1].seq;
-      $('journal-scroll').hidden = shown === 0;
+      byId('journal-scroll').hidden = shown === 0;
       // Plus rien à charger : le bouton disparaît, le focus passe au compteur pour ne pas se perdre
-      const hadFocus = document.activeElement === $('journal-more');
-      $('journal-more').hidden = !j.has_more;
-      if (hadFocus && !j.has_more) $('journal-count').focus();
+      const hadFocus = document.activeElement === byId('journal-more');
+      byId('journal-more').hidden = !j.has_more;
+      if (hadFocus && !j.has_more) byId('journal-count').focus();
       const scope = isFiltered() ? 'pour ces filtres' : 'tout le journal';
-      $('journal-count').textContent = shown
+      byId('journal-count').textContent = shown
         ? `${shown} entrée${shown > 1 ? 's' : ''} affichée${shown > 1 ? 's' : ''}${j.has_more ? '' : `, ${scope}`}.`
         : (isFiltered() ? 'Aucune entrée pour ces filtres.' : '');
     }
@@ -282,47 +282,47 @@
     function restart() {
       oldest = null;
       shown = 0;
-      $('journal-rows').replaceChildren();
+      byId('journal-rows').replaceChildren();
       load();
     }
 
-    $('filters').addEventListener('submit', (e) => { e.preventDefault(); restart(); });
-    $('f-reset').addEventListener('click', () => {
-      for (const id of ['f-from', 'f-to', 'f-hour-from', 'f-hour-to', 'f-person', 'f-hash']) $(id).value = '';
+    byId('filters').addEventListener('submit', (e) => { e.preventDefault(); restart(); });
+    byId('f-reset').addEventListener('click', () => {
+      for (const id of ['f-from', 'f-to', 'f-hour-from', 'f-hour-to', 'f-person', 'f-hash']) byId(id).value = '';
       restart();
     });
-    $('ack-open').addEventListener('click', () => {
-      const open = $('ack-form').hidden;
-      $('ack-form').hidden = !open;
-      $('ack-open').setAttribute('aria-expanded', String(open));
-      if (open) $('ack-password').focus();
+    byId('ack-open').addEventListener('click', () => {
+      const open = byId('ack-form').hidden;
+      byId('ack-form').hidden = !open;
+      byId('ack-open').setAttribute('aria-expanded', String(open));
+      if (open) byId('ack-password').focus();
     });
 
-    $('ack-form').addEventListener('submit', async (e) => {
+    byId('ack-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      $('ack-error').textContent = '';
-      const password = $('ack-password').value;
-      if (!password) { $('ack-error').textContent = 'Ton mot de passe est requis.'; $('ack-password').focus(); return; }
+      byId('ack-error').textContent = '';
+      const password = byId('ack-password').value;
+      if (!password) { byId('ack-error').textContent = 'Ton mot de passe est requis.'; byId('ack-password').focus(); return; }
       const res = await fetch('/api/organization/audit/acknowledge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
       }).catch(() => null);
-      $('ack-password').value = '';
-      if (!res) { $('ack-error').textContent = 'Impossible de contacter le serveur.'; return; }
+      byId('ack-password').value = '';
+      if (!res) { byId('ack-error').textContent = 'Impossible de contacter le serveur.'; return; }
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        $('ack-error').textContent = d.error || 'Erreur.';
-        $('ack-password').focus();
+        byId('ack-error').textContent = d.error || 'Erreur.';
+        byId('ack-password').focus();
         return;
       }
-      $('ack-form').hidden = true;
-      $('ack-open').setAttribute('aria-expanded', 'false');
+      byId('ack-form').hidden = true;
+      byId('ack-open').setAttribute('aria-expanded', 'false');
       restart();
-      $('journal-status').focus();
+      byId('journal-status').focus();
     });
 
-    $('journal-more').addEventListener('click', load);
+    byId('journal-more').addEventListener('click', load);
     load();
   </script>
   <script src="/js/recovery-notice.js"></script>

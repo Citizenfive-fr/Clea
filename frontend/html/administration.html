@@ -142,7 +142,7 @@
   </div>
 
   <script>
-    const $ = (id) => document.getElementById(id);
+    const byId = (id) => document.getElementById(id);
     let org = null;
 
     function formatDate(iso) {
@@ -153,124 +153,124 @@
     function plural(n, one, many) { return `${n} ${n > 1 ? many : one}`; }
 
     function settingsMessage(error, ok) {
-      $('settings-error').textContent = error || '';
-      $('settings-ok').textContent = ok || '';
+      byId('settings-error').textContent = error || '';
+      byId('settings-ok').textContent = ok || '';
     }
 
     function hoursHint(id, server, [min, max], when) {
-      $(id).textContent = `Vide : la valeur du serveur s'applique (${server} h). Entre ${min} et ${max} h. ${when}`;
+      byId(id).textContent = `Vide : la valeur du serveur s'applique (${server} h). Entre ${min} et ${max} h. ${when}`;
     }
 
     async function loadOrganization() {
       const res = await fetch('/api/organization').catch(() => null);
-      $('overview-section').setAttribute('aria-busy', 'false');
+      byId('overview-section').setAttribute('aria-busy', 'false');
       if (!res || !res.ok) {
         const d = res ? await res.json().catch(() => ({})) : {};
-        $('ov-2fa').textContent = d.error || 'Impossible de charger les réglages.';
+        byId('ov-2fa').textContent = d.error || 'Impossible de charger les réglages.';
         return;
       }
       org = await res.json();
 
       // Overview
       const { total, with_2fa } = org.team;
-      $('ov-2fa').textContent = `${with_2fa} sur ${plural(total, 'personne', 'personnes')} l'ont activée.`
+      byId('ov-2fa').textContent = `${with_2fa} sur ${plural(total, 'personne', 'personnes')} l'ont activée.`
         + (org.require_2fa ? ' Elle est obligatoire.' : ' Elle est facultative.');
-      $('ov-team').textContent = plural(total, 'compte actif.', 'comptes actifs.');
-      $('ov-recovery').textContent = org.recovery_created_at
+      byId('ov-team').textContent = plural(total, 'compte actif.', 'comptes actifs.');
+      byId('ov-recovery').textContent = org.recovery_created_at
         ? `Créée le ${formatDate(org.recovery_created_at)}.`
         : 'Aucune.';
       if (org.can_edit) {
         const link = document.createElement('a');
         link.href = '/profile#recovery-section';
         link.textContent = 'La vérifier dans Mon profil';
-        $('ov-recovery').append(' ', link);
+        byId('ov-recovery').append(' ', link);
       }
 
       // Settings
-      $('org-name').value = org.name;
-      $('require-2fa').checked = org.require_2fa;
-      $('session-hours').value = org.session_hours ?? '';
-      $('invitation-hours').value = org.invitation_hours ?? '';
+      byId('org-name').value = org.name;
+      byId('require-2fa').checked = org.require_2fa;
+      byId('session-hours').value = org.session_hours ?? '';
+      byId('invitation-hours').value = org.invitation_hours ?? '';
       for (const [id, key] of [['session-hours', 'session_hours'], ['invitation-hours', 'invitation_hours']]) {
-        $(id).min = org.limits[key][0];
-        $(id).max = org.limits[key][1];
-        $(id).placeholder = String(org.server[key]);
+        byId(id).min = org.limits[key][0];
+        byId(id).max = org.limits[key][1];
+        byId(id).placeholder = String(org.server[key]);
       }
       hoursHint('session-hours-hint', org.server.session_hours, org.limits.session_hours,
         'Compte pour les prochaines connexions.');
       hoursHint('invitation-hours-hint', org.server.invitation_hours, org.limits.invitation_hours,
         'Compte pour les prochaines invitations.');
-      $('audit-months').value = org.audit_retention_months;
-      $('audit-months').min = org.limits.audit_retention_months[0];
-      $('audit-months').max = org.limits.audit_retention_months[1];
-      $('audit-months-hint').textContent = `Entre ${org.limits.audit_retention_months[0]} et ${org.limits.audit_retention_months[1]} mois (${org.audit_retention_default} par défaut). Les entrées plus anciennes sont supprimées automatiquement.`;
+      byId('audit-months').value = org.audit_retention_months;
+      byId('audit-months').min = org.limits.audit_retention_months[0];
+      byId('audit-months').max = org.limits.audit_retention_months[1];
+      byId('audit-months-hint').textContent = `Entre ${org.limits.audit_retention_months[0]} et ${org.limits.audit_retention_months[1]} mois (${org.audit_retention_default} par défaut). Les entrées plus anciennes sont supprimées automatiquement.`;
 
-      $('readonly-note').hidden = org.can_edit;
-      $('settings-save').hidden = !org.can_edit;
-      $('settings-fields').disabled = !org.can_edit;
+      byId('readonly-note').hidden = org.can_edit;
+      byId('settings-save').hidden = !org.can_edit;
+      byId('settings-fields').disabled = !org.can_edit;
       // Sans sa propre 2FA, la propriétaire ne peut pas la rendre obligatoire
       if (org.can_edit && !org.my_2fa && !org.require_2fa) {
-        $('require-2fa').disabled = true;
-        $('require-2fa-hint').textContent = "Active d'abord ta propre 2FA dans Mon profil pour pouvoir la rendre obligatoire.";
+        byId('require-2fa').disabled = true;
+        byId('require-2fa-hint').textContent = "Active d'abord ta propre 2FA dans Mon profil pour pouvoir la rendre obligatoire.";
       }
     }
 
     async function loadBackups() {
       const res = await fetch('/api/backups').catch(() => null);
-      if (!res || !res.ok) { $('ov-backups').textContent = 'État inconnu.'; return; }
+      if (!res || !res.ok) { byId('ov-backups').textContent = 'État inconnu.'; return; }
       const b = await res.json();
-      if (!b.configured) { $('ov-backups').textContent = 'Pas configurées sur ce serveur.'; return; }
-      if (!b.enabled) { $('ov-backups').textContent = 'Désactivées.'; return; }
+      if (!b.configured) { byId('ov-backups').textContent = 'Pas configurées sur ce serveur.'; return; }
+      if (!b.enabled) { byId('ov-backups').textContent = 'Désactivées.'; return; }
       const last = b.backups[0];
-      $('ov-backups').textContent = last
+      byId('ov-backups').textContent = last
         ? `Dernière le ${formatDate(last.at)}.` + (b.problems.length ? ' Un problème a été détecté.' : '')
         : 'Aucune pour le moment.';
     }
 
     // Empty field: null (server value); otherwise a whole number, checked again by the server
     function readHours(id, label) {
-      const raw = $(id).value.trim();
+      const raw = byId(id).value.trim();
       if (raw === '') return { value: null };
       const n = Number(raw);
-      const [min, max] = [Number($(id).min), Number($(id).max)];
+      const [min, max] = [Number(byId(id).min), Number(byId(id).max)];
       if (!Number.isInteger(n) || n < min || n > max) {
         return { error: `${label} : un nombre entier entre ${min} et ${max}.`, field: id };
       }
       return { value: n };
     }
 
-    $('settings-form').addEventListener('submit', async (e) => {
+    byId('settings-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!org || !org.can_edit) return;
       settingsMessage();
-      const name = $('org-name').value.trim();
-      if (!name) { settingsMessage("Le nom de l'organisation est requis."); $('org-name').focus(); return; }
+      const name = byId('org-name').value.trim();
+      if (!name) { settingsMessage("Le nom de l'organisation est requis."); byId('org-name').focus(); return; }
       const session = readHours('session-hours', "Durée d'une session");
       const invitation = readHours('invitation-hours', "Durée d'une invitation");
       for (const check of [session, invitation]) {
-        if (check.error) { settingsMessage(check.error); $(check.field).focus(); return; }
+        if (check.error) { settingsMessage(check.error); byId(check.field).focus(); return; }
       }
-      const months = Number($('audit-months').value);
-      const [minM, maxM] = [Number($('audit-months').min), Number($('audit-months').max)];
+      const months = Number(byId('audit-months').value);
+      const [minM, maxM] = [Number(byId('audit-months').min), Number(byId('audit-months').max)];
       if (!Number.isInteger(months) || months < minM || months > maxM) {
         settingsMessage(`Conservation du journal : un nombre entier de mois entre ${minM} et ${maxM}.`);
-        $('audit-months').focus();
+        byId('audit-months').focus();
         return;
       }
 
-      $('settings-save').disabled = true;
+      byId('settings-save').disabled = true;
       const res = await fetch('/api/organization', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
-          require_2fa: $('require-2fa').checked,
+          require_2fa: byId('require-2fa').checked,
           session_hours: session.value,
           invitation_hours: invitation.value,
           audit_retention_months: months,
         }),
       }).catch(() => null);
-      $('settings-save').disabled = false;
+      byId('settings-save').disabled = false;
       if (!res) { settingsMessage('Impossible de contacter le serveur.'); return; }
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));

@@ -264,13 +264,13 @@
     }
 
     // --- Backups ---
-    const $ = (id) => document.getElementById(id);
+    const byId = (id) => document.getElementById(id);
     let backupKeyPending = false;
 
     function backupMessage(error, ok) {
-      $('backup-error').textContent = error || '';
-      $('backup-error').classList.toggle('visible', !!error);
-      $('backup-ok').textContent = ok || '';
+      byId('backup-error').textContent = error || '';
+      byId('backup-error').classList.toggle('visible', !!error);
+      byId('backup-ok').textContent = ok || '';
     }
 
     function formatDate(iso) {
@@ -286,42 +286,42 @@
 
     async function loadBackups() {
       const res = await fetch('/api/backups').catch(() => null);
-      $('backup-section').setAttribute('aria-busy', 'false');
+      byId('backup-section').setAttribute('aria-busy', 'false');
       if (!res || !res.ok) {
         const d = res ? await res.json().catch(() => ({})) : {};
         backupMessage(d.error || 'Impossible de charger les sauvegardes.');
         return;
       }
       const b = await res.json();
-      $('backup-not-configured').hidden = b.configured;
-      $('backup-off').hidden = !b.configured || b.enabled;
-      $('backup-off-owner').hidden = !b.can_manage;
-      $('backup-off-admin').hidden = b.can_manage;
-      $('backup-on').hidden = !b.configured || !b.enabled;
+      byId('backup-not-configured').hidden = b.configured;
+      byId('backup-off').hidden = !b.configured || b.enabled;
+      byId('backup-off-owner').hidden = !b.can_manage;
+      byId('backup-off-admin').hidden = b.can_manage;
+      byId('backup-on').hidden = !b.configured || !b.enabled;
       if (!b.configured || !b.enabled) return;
 
       const last = b.backups[0];
-      $('backup-last').textContent = last ? formatDate(last.at) : 'aucune';
-      $('backup-fingerprints').textContent = !b.backups.length
+      byId('backup-last').textContent = last ? formatDate(last.at) : 'aucune';
+      byId('backup-fingerprints').textContent = !b.backups.length
         ? '—'
         : b.problems.length ? 'problème détecté' : 'toutes bonnes';
-      const problems = $('backup-problems');
+      const problems = byId('backup-problems');
       problems.hidden = !b.problems.length;
       problems.replaceChildren(...b.problems.map(p => el('li', {}, String(p))));
 
-      $('backup-settings').hidden = !b.can_manage;
-      $('backup-replace').hidden = !b.can_manage;
-      $('backup-verify').hidden = !b.can_manage;
-      $('backup-fingerprint-note').hidden = !b.can_manage;
-      $('backup-frequency').value = b.frequency;
-      $('backup-retention').value = b.retention_days;
-      $('backup-month-day').value = b.month_day;
-      $('backup-week-day').value = String(b.week_day);
+      byId('backup-settings').hidden = !b.can_manage;
+      byId('backup-replace').hidden = !b.can_manage;
+      byId('backup-verify').hidden = !b.can_manage;
+      byId('backup-fingerprint-note').hidden = !b.can_manage;
+      byId('backup-frequency').value = b.frequency;
+      byId('backup-retention').value = b.retention_days;
+      byId('backup-month-day').value = b.month_day;
+      byId('backup-week-day').value = String(b.week_day);
       toggleScheduleDay();
 
       const fileLink = (href, label, hidden) =>
         el('a', { href, download: '' }, label, el('span', { class: 'sr-only' }, hidden));
-      $('backup-rows').replaceChildren(...(b.backups.length
+      byId('backup-rows').replaceChildren(...(b.backups.length
         ? b.backups.map(r => {
           const date = formatDate(r.at);
           const file = `/api/backups/files/${encodeURIComponent(r.file)}`;
@@ -339,7 +339,7 @@
 
     async function runBackup() {
       backupMessage();
-      const btn = $('backup-run');
+      const btn = byId('backup-run');
       btn.disabled = true;
       btn.textContent = 'Sauvegarde en cours…';
       try {
@@ -361,12 +361,12 @@
       const res = await fetch('/api/backups/key/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ backup_key: $('backup-verify-key').value.trim() }),
+        body: JSON.stringify({ backup_key: byId('backup-verify-key').value.trim() }),
       }).catch(() => null);
       if (!res) { backupMessage('Impossible de contacter le serveur.'); return; }
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { backupMessage(d.error || 'Erreur.'); return; }
-      $('backup-verify-key').value = '';
+      byId('backup-verify-key').value = '';
       const n = d.backups;
       const count = `${n} sauvegarde${n > 1 ? 's' : ''}`;
       if (d.status === 'current') {
@@ -384,10 +384,10 @@
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          frequency: $('backup-frequency').value,
-          retention_days: Number($('backup-retention').value),
-          month_day: Number($('backup-month-day').value),
-          week_day: Number($('backup-week-day').value),
+          frequency: byId('backup-frequency').value,
+          retention_days: Number(byId('backup-retention').value),
+          month_day: Number(byId('backup-month-day').value),
+          week_day: Number(byId('backup-week-day').value),
         }),
       }).catch(() => null);
       if (!res) { backupMessage('Impossible de contacter le serveur.'); return; }
@@ -411,13 +411,13 @@
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { backupMessage(d.error || 'Erreur.'); return; }
       input.value = '';
-      $('backup-off').hidden = true;
-      $('backup-on').hidden = true;
-      $('backup-newkey-value').value = d.backup_key;
-      $('backup-newkey-saved').checked = false;
-      $('backup-newkey-done').disabled = true;
-      $('backup-newkey').hidden = false;
-      $('backup-newkey-title').focus();
+      byId('backup-off').hidden = true;
+      byId('backup-on').hidden = true;
+      byId('backup-newkey-value').value = d.backup_key;
+      byId('backup-newkey-saved').checked = false;
+      byId('backup-newkey-done').disabled = true;
+      byId('backup-newkey').hidden = false;
+      byId('backup-newkey-title').focus();
       backupKeyPending = true;
       window.addEventListener('beforeunload', warnBeforeLeaving);
     }
@@ -428,38 +428,38 @@
 
     async function copyBackupKey() {
       try {
-        await navigator.clipboard.writeText($('backup-newkey-value').value);
+        await navigator.clipboard.writeText(byId('backup-newkey-value').value);
         backupMessage('', 'Clé copiée.');
       } catch {
-        $('backup-newkey-value').focus();
-        $('backup-newkey-value').select();
+        byId('backup-newkey-value').focus();
+        byId('backup-newkey-value').select();
         backupMessage('', 'Copie automatique impossible : la clé est sélectionnée, fais Ctrl+C.');
       }
     }
 
     // The day field only shows for the frequency that uses it
     function toggleScheduleDay() {
-      const frequency = $('backup-frequency').value;
+      const frequency = byId('backup-frequency').value;
       const weekly = frequency === 'weekly';
       const monthly = frequency === 'monthly';
-      $('backup-week-day-field').hidden = !weekly;
-      $('backup-week-day').disabled = !weekly;
-      $('backup-month-day-field').hidden = !monthly;
-      $('backup-month-day').disabled = !monthly;
-      $('backup-month-day-hint').hidden = !monthly;
+      byId('backup-week-day-field').hidden = !weekly;
+      byId('backup-week-day').disabled = !weekly;
+      byId('backup-month-day-field').hidden = !monthly;
+      byId('backup-month-day').disabled = !monthly;
+      byId('backup-month-day-hint').hidden = !monthly;
     }
-    $('backup-frequency').addEventListener('change', toggleScheduleDay);
+    byId('backup-frequency').addEventListener('change', toggleScheduleDay);
 
-    $('backup-newkey-saved').addEventListener('change', (e) => { $('backup-newkey-done').disabled = !e.target.checked; });
+    byId('backup-newkey-saved').addEventListener('change', (e) => { byId('backup-newkey-done').disabled = !e.target.checked; });
 
     function finishBackupKey() {
-      if (!$('backup-newkey-saved').checked) return;
+      if (!byId('backup-newkey-saved').checked) return;
       backupKeyPending = false;
       window.removeEventListener('beforeunload', warnBeforeLeaving);
-      $('backup-newkey-value').value = '';
-      $('backup-newkey').hidden = true;
+      byId('backup-newkey-value').value = '';
+      byId('backup-newkey').hidden = true;
       backupMessage('', 'Sauvegardes activées. La première sera faite dans les 15 minutes, ou tout de suite avec « Sauvegarder maintenant ».');
-      loadBackups().then(() => $('backup-title').focus());
+      loadBackups().then(() => byId('backup-title').focus());
     }
 
     document.addEventListener('submit', (e) => {
@@ -479,7 +479,7 @@
       if (action === 'toggleHelp') {
         const open = el.getAttribute('aria-expanded') !== 'true';
         el.setAttribute('aria-expanded', String(open));
-        $(el.getAttribute('aria-controls')).hidden = !open;
+        byId(el.getAttribute('aria-controls')).hidden = !open;
       }
       if (action === 'runBackup') runBackup();
       if (action === 'copyBackupKey') copyBackupKey();

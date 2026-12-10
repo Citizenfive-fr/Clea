@@ -680,15 +680,15 @@
     });
 
     // ── Recovery key (owner only) ──
-    const $ = (id) => document.getElementById(id);
+    const byId = (id) => document.getElementById(id);
     let newKeyPending = false;
 
     function warnBeforeLeaving(e) {
       if (newKeyPending) { e.preventDefault(); e.returnValue = ''; }
     }
 
-    function showMsg(id, text) { const el = $(id); el.textContent = text; el.classList.add('visible'); }
-    function hideMsgs(...ids) { ids.forEach(id => $(id).classList.remove('visible')); }
+    function showMsg(id, text) { const el = byId(id); el.textContent = text; el.classList.add('visible'); }
+    function hideMsgs(...ids) { ids.forEach(id => byId(id).classList.remove('visible')); }
 
     async function loadRecoveryStatus() {
       try {
@@ -701,24 +701,24 @@
           'recover': "recréée par la personne qui gère le serveur, lors d'une récupération de la clé maîtresse",
           'new-recovery-key': "recréée par la personne qui gère le serveur",
         }[data.source] || 'créée';
-        $('recovery-date').textContent = data.created_at
+        byId('recovery-date').textContent = data.created_at
           ? how + ' le ' + new Date(data.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
           : how + ', date inconnue';
         // Recreated on the server and not yet acknowledged by the owner
-        $('recovery-host-hint').classList.toggle('visible', data.notice === true);
-        $('recovery-section').hidden = false;
-        $('toc-recovery').hidden = false;
+        byId('recovery-host-hint').classList.toggle('visible', data.notice === true);
+        byId('recovery-section').hidden = false;
+        byId('toc-recovery').hidden = false;
         updateToc();
         // Link from the notice on other pages: the section was hidden when the page loaded
         if (window.location.hash === '#recovery-title') {
-          $('recovery-title').setAttribute('tabindex', '-1');
-          $('recovery-title').focus();
+          byId('recovery-title').setAttribute('tabindex', '-1');
+          byId('recovery-title').focus();
         }
       } catch { /* section stays hidden */ }
     }
 
     function hideNotice() {
-      $('recovery-host-hint').classList.remove('visible');
+      byId('recovery-host-hint').classList.remove('visible');
       document.querySelector('.notice-toast')?.remove();
     }
 
@@ -730,20 +730,20 @@
     }
 
     function showVerifyForm() {
-      $('replace-panel').hidden = true;
-      $('verify-panel').hidden = false;
-      $('verify-key').focus();
+      byId('replace-panel').hidden = true;
+      byId('verify-panel').hidden = false;
+      byId('verify-key').focus();
     }
 
     function cancelVerify() {
-      $('verify-panel').hidden = true;
-      $('verify-key').value = '';
+      byId('verify-panel').hidden = true;
+      byId('verify-key').value = '';
       hideMsgs('verify-error', 'verify-success');
     }
 
     async function confirmVerify() {
       hideMsgs('verify-error', 'verify-success');
-      const recovery_key = $('verify-key').value.trim();
+      const recovery_key = byId('verify-key').value.trim();
       if (!recovery_key) { showMsg('verify-error', 'Colle ta clé de secours.'); return; }
       try {
         const res = await fetch('/api/recovery-key/verify', {
@@ -753,7 +753,7 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { showMsg('verify-error', data.error || 'Erreur.'); return; }
-        $('verify-key').value = '';
+        byId('verify-key').value = '';
         if (data.valid) {
           showMsg('verify-success', "C'est bien ta clé de secours actuelle.");
           hideNotice(); // the server cleared the warning too
@@ -765,22 +765,22 @@
     }
 
     function showReplaceForm() {
-      $('verify-panel').hidden = true;
-      $('replace-panel').hidden = false;
-      $('replace-key').focus();
+      byId('verify-panel').hidden = true;
+      byId('replace-panel').hidden = false;
+      byId('replace-key').focus();
     }
 
     function cancelReplace() {
-      $('replace-panel').hidden = true;
-      $('replace-key').value = '';
-      $('replace-password').value = '';
+      byId('replace-panel').hidden = true;
+      byId('replace-key').value = '';
+      byId('replace-password').value = '';
       hideMsgs('replace-error');
     }
 
     async function confirmReplace() {
       hideMsgs('replace-error');
-      const recovery_key = $('replace-key').value.trim();
-      const password = $('replace-password').value;
+      const recovery_key = byId('replace-key').value.trim();
+      const password = byId('replace-password').value;
       if (!recovery_key || !password) {
         showMsg('replace-error', 'La clé de secours actuelle et le mot de passe sont requis.');
         return;
@@ -795,12 +795,12 @@
         if (!res.ok) { showMsg('replace-error', data.error || 'Erreur.'); return; }
         cancelReplace();
         hideNotice(); // the server cleared the warning when the key was replaced
-        $('recovery-section').querySelector('.recovery-actions').hidden = true;
-        $('newkey').value = data.recovery_key;
-        $('newkey-saved').checked = false;
-        $('newkey-done').disabled = true;
-        $('newkey-panel').hidden = false;
-        $('newkey-title').focus();
+        byId('recovery-section').querySelector('.recovery-actions').hidden = true;
+        byId('newkey').value = data.recovery_key;
+        byId('newkey-saved').checked = false;
+        byId('newkey-done').disabled = true;
+        byId('newkey-panel').hidden = false;
+        byId('newkey-title').focus();
         newKeyPending = true;
         window.addEventListener('beforeunload', warnBeforeLeaving);
         loadRecoveryStatus();
@@ -810,29 +810,29 @@
     }
 
     async function copyNewKey() {
-      const status = $('newkey-copy-status');
+      const status = byId('newkey-copy-status');
       try {
-        await navigator.clipboard.writeText($('newkey').value);
+        await navigator.clipboard.writeText(byId('newkey').value);
         status.textContent = 'Clé copiée.';
       } catch {
-        $('newkey').focus();
-        $('newkey').select();
+        byId('newkey').focus();
+        byId('newkey').select();
         status.textContent = 'Copie automatique impossible : la clé est sélectionnée, fais Ctrl+C.';
       }
     }
 
-    $('newkey-saved').addEventListener('change', (e) => { $('newkey-done').disabled = !e.target.checked; });
+    byId('newkey-saved').addEventListener('change', (e) => { byId('newkey-done').disabled = !e.target.checked; });
 
     function finishNewKey() {
-      if (!$('newkey-saved').checked) return;
+      if (!byId('newkey-saved').checked) return;
       newKeyPending = false;
       window.removeEventListener('beforeunload', warnBeforeLeaving);
-      $('newkey').value = '';
-      $('newkey-copy-status').textContent = '';
-      $('newkey-panel').hidden = true;
-      $('recovery-section').querySelector('.recovery-actions').hidden = false;
-      $('recovery-title').setAttribute('tabindex', '-1');
-      $('recovery-title').focus();
+      byId('newkey').value = '';
+      byId('newkey-copy-status').textContent = '';
+      byId('newkey-panel').hidden = true;
+      byId('recovery-section').querySelector('.recovery-actions').hidden = false;
+      byId('recovery-title').setAttribute('tabindex', '-1');
+      byId('recovery-title').focus();
     }
 
     // "On this page": mark the block taking the most room on screen. The last block may never
