@@ -2,11 +2,13 @@
 # Outils de l'AppImage aux versions figées listées dans appimage-tools.txt.
 #   ./appimage-tools.sh fetch <dossier>   les télécharge dans <dossier> (cache de Tauri :
 #                                         $XDG_CACHE_HOME/tauri), chacun vérifié par son SHA-256
-#   ./appimage-tools.sh check <dossier>   après `cargo tauri build` : échoue si Tauri a téléchargé
-#                                         un outil absent de la liste (nouvelle version de Tauri)
-#   ./appimage-tools.sh tauri <version>   vérifie que la liste contient le linuxdeploy et l'AppRun
-#                                         attendus par cette version de tauri-cli (lu dans son code
-#                                         publié sur crates.io, sans l'installer)
+#   ./appimage-tools.sh check <dossier>   après `cargo tauri build` : échoue si le cache contient un
+#                                         fichier absent de la liste (sous-dossiers compris) ou un
+#                                         outil dont l'empreinte a changé
+#   ./appimage-tools.sh tauri <version>   vérifie que la liste contient le linuxdeploy, l'AppRun et le
+#                                         greffon GStreamer attendus par cette version de tauri-cli, aux
+#                                         mêmes emplacements (lu dans son code publié sur crates.io,
+#                                         sans l'installer)
 #   ./appimage-tools.sh update            recalcule les SHA-256 après avoir changé une adresse,
 #                                         puis relire la différence avant de commiter
 set -eu
@@ -22,6 +24,7 @@ fetch)
     dir=${2:?dossier manquant}
     mkdir -p "$dir"
     tools | while read -r sum name url; do
+        mkdir -p "$(dirname "$dir/$name")"
         curl -fsSL --proto '=https' -o "$dir/$name.part" "$url"
         if ! echo "$sum  $dir/$name.part" | sha256sum -c --quiet -; then
             rm -f "$dir/$name.part"
@@ -34,11 +37,18 @@ fetch)
     ;;
 check)
     dir=${2:?dossier manquant}
-    # Scripts de greffons que Tauri écrit à partir de ses propres sources
-    allowed=$( (tools | awk '{print $2}'; echo linuxdeploy-plugin-gtk.sh; echo linuxdeploy-plugin-gstreamer.sh) )
-    for file in "$dir"/*; do
-        if ! echo "$allowed" | grep -qxF "$(basename "$file")"; then
-            echo "Tauri a téléchargé un outil qui n'est pas dans $LIST : $(basename "$file")" >&2
+    allowed=$(tools | awk '{print $2}')
+    # Tous les fichiers du cache, sous-dossiers compris (les noms n'ont pas d'espace)
+    for file in $(cd "$dir" && find . ! -type d | sed 's|^\./||'); do
+        if ! echo "$allowed" | grep -qxF "$file"; then
+            echo "Tauri a téléchargé un outil qui n'est pas dans $LIST : $file" >&2
+            exit 1
+        fi
+    done
+    # Et les outils de la liste n'ont pas été remplacés pendant la fabrication
+    tools | while read -r sum name _; do
+        if [ -e "$dir/$name" ] && ! echo "$sum  $dir/$name" | sha256sum -c --quiet -; then
+            echo "Empreinte différente pour $name après la fabrication" >&2
             exit 1
         fi
     done
@@ -66,12 +76,33 @@ tauri)
         echo "Impossible de lire les outils attendus par tauri-bundler $bundler : à vérifier à la main" >&2
         exit 1
     fi
-    if ! tools | grep -q " linuxdeploy-$commit-x86_64.AppImage " \
+    # Emplacements dans le cache (organisation de tauri-bundler 2.11)
+    if ! grep -q 'linuxdeploy-{LINUXDEPLOY_COMMIT_HASH}-{linuxdeploy_arch}"' "$src" \
+        || ! grep -q 'linuxdeploy-plugin-appimage-{arch}"' "$src"; then
+        echo "tauri-bundler $bundler range linuxdeploy ailleurs dans son cache : mettre à jour $LIST" >&2
+        exit 1
+    fi
+    if ! tools | grep -q " linuxdeploy-$commit-x86_64/linuxdeploy-$commit-x86_64.AppImage " \
         || ! tools | grep -q "/releases/download/$apprun/AppRun-x86_64$"; then
         echo "tauri-cli $version attend linuxdeploy $commit et AppRun $apprun : mettre à jour $LIST" >&2
         exit 1
     fi
-    echo "tauri-cli $version (tauri-bundler $bundler) : linuxdeploy $commit et AppRun $apprun, conformes à la liste"
+    # Greffon GStreamer : adresse et empreinte écrites dans tauri-bundler
+    gst="$tmp/tauri-bundler-$bundler/src/bundle/linux/gst_plugin.rs"
+    gst_url=$(grep -A1 'const PLUGIN_RELEASE_URL' "$gst" | sed -n 's/^ *"\(https:[^"]*\)".*/\1/p')
+    gst_sum=$(grep -A1 'const PLUGIN_SHA256_X86_64' "$gst" | sed -n 's/^ *"\([0-9A-Fa-f]*\)".*/\1/p' \
+        | tr 'A-F' 'a-f')
+    if [ -z "$gst_url" ] || [ -z "$gst_sum" ] \
+        || ! grep -q 'join("gstreamer-1.0").join(arch)' "$gst" \
+        || ! grep -q 'PLUGIN_FILE_NAME: &str = "libgsttauriasset.so"' "$gst"; then
+        echo "Impossible de lire le greffon GStreamer attendu par tauri-bundler $bundler : à vérifier à la main" >&2
+        exit 1
+    fi
+    if ! tools | grep -qxF "$gst_sum  gstreamer-1.0/x86_64/libgsttauriasset.so  $gst_url/libgsttauriasset-x86_64.so"; then
+        echo "tauri-cli $version attend le greffon GStreamer $gst_url ($gst_sum) : mettre à jour $LIST" >&2
+        exit 1
+    fi
+    echo "tauri-cli $version (tauri-bundler $bundler) : linuxdeploy $commit, AppRun $apprun et greffon GStreamer conformes à la liste"
     ;;
 update)
     tmp=$(mktemp -d)
