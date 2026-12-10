@@ -1,6 +1,6 @@
 [package]
 name = "clea-desktop"
-version = "0.3.8"
+version = "0.3.9"
 description = "Application de bureau pour se connecter à une instance Cléa"
 license = "AGPL-3.0-only"
 edition = "2021"
