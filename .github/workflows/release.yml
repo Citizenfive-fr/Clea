@@ -97,7 +97,15 @@ jobs:
       XDG_CACHE_HOME: ${{ github.workspace }}/.cache
       # Pas de FUSE dans le runner : les outils AppImage s'extraient à la place
       APPIMAGE_EXTRACT_AND_RUN: "1"
-      TAURI_CLI_VERSION: 2.12.6 # renovate: datasource=crate depName=tauri-cli
+      TAURI_CLI_VERSION: 2.13.0 # renovate: datasource=crate depName=tauri-cli
+      # OpenSSL 3.5 pour la signature SLH-DSA : le runner (Ubuntu 24.04) n'a que la 3.0.
+      # La release prend la dernière 3.5.x et vérifie sa signature PGP : elle doit venir
+      # du certificat d'OpenSSL ci-dessous (empreinte donnée sur openssl-library.org/source).
+      # Fin de support de la série (openssl-library.org/source) : avertissement 6 mois avant,
+      # release refusée après. Ce jour-là, passer OPENSSL_SERIES à la LTS suivante.
+      OPENSSL_SERIES: "3.5"
+      OPENSSL_SERIES_EOL: "2030-04-08"
+      OPENSSL_SIGNING_CERT: B146647E45A7B33947AB226B2A2C87D161692D40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -109,8 +117,47 @@ jobs:
           SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO=sudo
           $SUDO apt-get update -qq
           $SUDO apt-get install -y -qq --no-install-recommends \
-            gettext-base build-essential pkg-config curl file xdg-utils \
+            gettext-base build-essential pkg-config curl file xdg-utils perl gnupg git \
             libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev
+
+      # Compilé au début : un problème se voit avant la longue compilation de l'app.
+      # Le programme obtenu est autonome (no-shared) et ne remplace pas l'OpenSSL du système.
+      - name: OpenSSL 3.5 (dernière version, signature PGP vérifiée)
+        run: |
+          TODAY=$(date -u +%F)
+          WARN_FROM=$(date -u -d "$OPENSSL_SERIES_EOL -6 months" +%F)
+          if [[ "$TODAY" > "$OPENSSL_SERIES_EOL" ]]; then
+            echo "OpenSSL ${OPENSSL_SERIES} n'est plus maintenue depuis le ${OPENSSL_SERIES_EOL} : passe OPENSSL_SERIES à la LTS suivante."
+            exit 1
+          elif [[ ! "$TODAY" < "$WARN_FROM" ]]; then
+            echo "::warning::OpenSSL ${OPENSSL_SERIES} n'est plus maintenue après le ${OPENSSL_SERIES_EOL} : passe OPENSSL_SERIES à la LTS suivante."
+          fi
+          cd "$RUNNER_TEMP"
+          VERSION=$(git ls-remote --tags --refs https://github.com/openssl/openssl "openssl-${OPENSSL_SERIES}.*" \
+            | sed 's|.*refs/tags/openssl-||' | grep -E "^${OPENSSL_SERIES//./\\.}\.[0-9]+$" | sort -V | tail -1)
+          [ -n "$VERSION" ] || { echo "Aucune version ${OPENSSL_SERIES}.x trouvée"; exit 1; }
+          TARBALL="openssl-${VERSION}.tar.gz"
+          URL="https://github.com/openssl/openssl/releases/download/openssl-${VERSION}/${TARBALL}"
+          curl -fsSL --proto '=https' -o "$TARBALL" "$URL"
+          curl -fsSL --proto '=https' -o "$TARBALL.asc" "$URL.asc"
+          curl -fsSL --proto '=https' -o pubkeys.asc https://openssl-library.org/source/pubkeys.asc
+          # Trousseau à part. La signature doit être valide et faite par une clé dont la clé
+          # principale est le certificat d'OpenSSL (dernier champ de la ligne VALIDSIG).
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --quiet --import pubkeys.asc
+          PRIMARY=$(gpg --batch --status-fd 1 --verify "$TARBALL.asc" "$TARBALL" 2>/dev/null \
+            | awk '$2 == "VALIDSIG" { print $NF }')
+          [ "$PRIMARY" = "$OPENSSL_SIGNING_CERT" ] \
+            || { echo "Signature d'OpenSSL ${VERSION} invalide ou faite par une autre clé"; exit 1; }
+          echo "OpenSSL ${VERSION} : signature vérifiée"
+          tar xzf "$TARBALL"
+          cd "openssl-${VERSION}"
+          ./Configure no-shared no-tests no-docs > /dev/null
+          make -j"$(nproc)" build_programs > /dev/null
+          ./apps/openssl version
+          ./apps/openssl list -signature-algorithms | grep -qi 'slh-dsa-sha2-256s'
+          echo "SLHDSA_OPENSSL=$PWD/apps/openssl" >> "$GITHUB_ENV"
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: dtolnay/rust-toolchain@stable
@@ -154,25 +201,23 @@ jobs:
         run: cosign sign-blob --yes --key env://COSIGN_KEY --bundle dist/SHA512SUMS.sigstore.json dist/SHA512SUMS
 
       # Deuxième signature, post-quantique (SLH-DSA-SHA2-256s, FIPS 205), à côté de Cosign.
-      # Faite avec OpenSSL 3.5 ou plus récent : une version plus ancienne fait échouer la release.
+      # Faite avec l'OpenSSL 3.5 compilé plus haut.
       - name: Sign (post-quantum)
         env:
           SLHDSA_KEY: ${{ secrets.SLHDSA_PRIVATE_KEY }}
           SLHDSA_PASSWORD: ${{ secrets.SLHDSA_PASSWORD }}
         run: |
-          openssl list -signature-algorithms | grep -qi 'slh-dsa-sha2-256s' \
-            || { echo "OpenSSL $(openssl version) ne gère pas SLH-DSA (3.5 minimum)"; exit 1; }
           KEY_FILE="$(mktemp)"
           trap 'rm -f "$KEY_FILE"' EXIT
           printf '%s\n' "$SLHDSA_KEY" > "$KEY_FILE"
-          openssl pkeyutl -sign -rawin -inkey "$KEY_FILE" -passin env:SLHDSA_PASSWORD \
+          "$SLHDSA_OPENSSL" pkeyutl -sign -rawin -inkey "$KEY_FILE" -passin env:SLHDSA_PASSWORD \
             -in dist/SHA512SUMS -out dist/SHA512SUMS.slhdsa
 
       # Vérifie comme le ferait une utilisatrice : une mauvaise signature fait échouer la release
       - name: Verify
         run: |
           cosign verify-blob --key cosign.pub --bundle dist/SHA512SUMS.sigstore.json dist/SHA512SUMS
-          openssl pkeyutl -verify -rawin -pubin -inkey slh-dsa.pub \
+          "$SLHDSA_OPENSSL" pkeyutl -verify -rawin -pubin -inkey slh-dsa.pub \
             -in dist/SHA512SUMS -sigfile dist/SHA512SUMS.slhdsa
           cd dist && sha512sum -c SHA512SUMS
 

@@ -11,9 +11,9 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "L'app de bureau utilise gtk et webkit2gtk aux mêmes versions que Tauri : les trois vont ensemble. Tout est proposé dans une seule PR, et seulement après accord dans le tableau de bord, pour ne pas mettre à jour l'un sans les autres",
-      "matchFileNames": ["desktop/Cargo.toml"],
-      "matchPackageNames": ["tauri", "tauri-build", "tauri-plugin-opener", "gtk", "webkit2gtk"],
+      "description": "L'app de bureau utilise gtk et webkit2gtk aux mêmes versions que Tauri, et la release la fabrique avec tauri-cli : tout va ensemble. Tout est proposé dans une seule PR, et seulement après accord dans le tableau de bord, pour ne pas mettre à jour l'un sans les autres",
+      "matchFileNames": ["desktop/Cargo.toml", ".github/workflows/release.yml"],
+      "matchPackageNames": ["tauri", "tauri-build", "tauri-plugin-opener", "gtk", "webkit2gtk", "tauri-cli"],
       "groupName": "Tauri et GTK (app de bureau)",
       "groupSlug": "tauri-gtk",
       "separateMajorMinor": false,
