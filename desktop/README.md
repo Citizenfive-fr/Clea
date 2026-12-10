@@ -42,7 +42,8 @@ sha512sum -c --ignore-missing SHA512SUMS
 ```
 
 La première commande prouve que la liste des empreintes vient bien du projet, la seconde
-que ton fichier correspond à la liste.
+que ton fichier correspond à la liste. Pour une version jusqu'à 0.3.7, utilise
+`cosign-forge.pub` à la place de `cosign.pub`.
 
 La liste est aussi signée avec une méthode post-quantique (SLH-DSA), qui résiste aux futurs
 ordinateurs quantiques. Pour la vérifier, il faut OpenSSL 3.5 ou plus récent,

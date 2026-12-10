@@ -5,16 +5,17 @@ on:
     types: [published]
 
 env:
-  REGISTRY: git.citizenfive.fr
-  IMAGE: git.citizenfive.fr/citizenfive-fr/clea
+  REGISTRY: ghcr.io
+  IMAGE: ghcr.io/citizenfive-fr/clea
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -35,9 +36,10 @@ jobs:
           echo "full=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "minor=${VERSION%.*}" >> "$GITHUB_OUTPUT"
 
+      # Jeton automatique de GitHub, limité à ce job (packages: write)
       - name: Log in to the registry
         env:
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
 
       - name: Build
@@ -70,8 +72,8 @@ jobs:
           COSIGN_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
           REF: ${{ steps.push.outputs.ref }}
-        # Classic signature format (".sig" tag): the forge registry has no OCI referrers API,
-        # which the cosign v3 default format needs
+        # Classic signature format (".sig" tag), as before the move to GitHub: the command
+        # given in the wiki (cosign verify --key cosign.pub) does not change
         run: cosign sign --yes --new-bundle-format=false --use-signing-config=false --key env://COSIGN_KEY "$REF"
 
       # Check the signature like a user would, so a bad signature fails the release
@@ -91,7 +93,7 @@ jobs:
   desktop:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     env:
       # Tauri cherche les outils de l'AppImage dans $XDG_CACHE_HOME/tauri
       XDG_CACHE_HOME: ${{ github.workspace }}/.cache
@@ -107,7 +109,7 @@ jobs:
       OPENSSL_SERIES_EOL: "2030-04-08"
       OPENSSL_SIGNING_CERT: B146647E45A7B33947AB226B2A2C87D161692D40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -160,7 +162,9 @@ jobs:
           echo "SLHDSA_OPENSSL=$PWD/apps/openssl" >> "$GITHUB_ENV"
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Install tauri-cli
         run: cargo install tauri-cli --version "=${TAURI_CLI_VERSION}" --locked
@@ -221,15 +225,8 @@ jobs:
             -in dist/SHA512SUMS -sigfile dist/SHA512SUMS.slhdsa
           cd dist && sha512sum -c SHA512SUMS
 
+      # Jeton automatique de GitHub, limité à ce job (contents: write)
       - name: Attach to the release
         env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          ASSETS_URL: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/releases/${{ github.event.release.id }}/assets
-        run: |
-          for FILE in dist/*; do
-            NAME=$(basename "$FILE")
-            curl -fsS --proto '=https' -o /dev/null \
-              -H "Authorization: token ${RELEASE_TOKEN}" \
-              -F "attachment=@${FILE}" "${ASSETS_URL}?name=${NAME}"
-            echo "Attached ${NAME}"
-          done
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY"

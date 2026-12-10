@@ -37,8 +37,8 @@ Utilisation :
   clea restore <fichier> <clé>  restaure la sauvegarde <fichier> (clea-….backup, avec
                                 son .sha512 à côté) dans une base neuve, sans setup.
                                 La clé de sauvegarde est lue dans le fichier <clé>
-  clea update-check             cherche une nouvelle version stable sur la forge
-                                (uniquement quand tu la lances, rien n'est installé)
+  clea update-check             désactivé pour l'instant (changement d'hébergement du
+                                projet) : indique où voir les nouvelles versions
   clea audit                    affiche les 50 dernières actions du journal d'audit,
                                 déchiffré avec la clé maîtresse
   clea help                     affiche cette aide

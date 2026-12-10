@@ -444,8 +444,8 @@ pub async fn run(db: &PgPool, config: &Config) {
                 explain(
                     &style,
                     "Vérifier les mises à jour",
-                    "Demande à la forge du projet (git.citizenfive.fr) la dernière version stable.
-                     Seulement maintenant, à ta demande : rien n'est installé ni envoyé d'autre.",
+                    "Désactivé pour l'instant, le temps que le projet change d'hébergement :
+                     rien n'est contacté. La commande indique où voir les nouvelles versions.",
                 );
                 if let Err(e) = commands::update_check().await {
                     error(&style, &e);

@@ -18,6 +18,9 @@ RUN mkdir -p /out/backups
 
 # --- Runtime stage: no shell, no package manager, non-root ---
 FROM gcr.io/distroless/cc-debian12:nonroot
+# Rattache l'image au dépôt sur le registre de GitHub (ghcr.io)
+LABEL org.opencontainers.image.source="https://github.com/Citizenfive-fr/Clea"
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 WORKDIR /app/backend
 
 # The app serves files from ../frontend (relative to the working directory)

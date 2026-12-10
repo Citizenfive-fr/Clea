@@ -248,6 +248,12 @@ fn print_new_recovery_key(key: &str) {
     ));
 }
 
+/// Désactivé le temps du passage du projet sur GitHub : interroger GitHub ferait contacter
+/// un tiers par les serveurs des utilisateurs, à décider avant. Le remettre à `true` réactive
+/// la recherche (et mettre à jour RELEASES_API / RELEASES_PAGE).
+const UPDATE_CHECK_ENABLED: bool = false;
+const RELEASES_SEEN_AT: &str = "https://github.com/Citizenfive-fr/Clea/releases";
+
 /// Latest stable release on the forge (no pre-release, no draft).
 const RELEASES_API: &str = "https://git.citizenfive.fr/api/v1/repos/Citizenfive-fr/Clea/releases\
                             ?draft=false&pre-release=false&limit=1";
@@ -259,6 +265,14 @@ const RELEASES_PAGE: &str = "https://git.citizenfive.fr/Citizenfive-fr/Clea/rele
 /// The forge still sees the IP: HTTPS_PROXY is honoured to go through a proxy.
 pub async fn update_check() -> Result<(), String> {
     let current = env!("CARGO_PKG_VERSION");
+    if !UPDATE_CHECK_ENABLED {
+        say(&format!(
+            "La recherche de mise à jour est désactivée pour l'instant, le temps que le projet\n\
+             change d'hébergement. Rien n'a été contacté. Tu as la version {current}.\n\
+             Les nouvelles versions sont publiées ici : {RELEASES_SEEN_AT}"
+        ));
+        return Ok(());
+    }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
