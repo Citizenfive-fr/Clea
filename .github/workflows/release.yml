@@ -1,8 +1,11 @@
 name: Release
 
+# Lancé par le tag signé vX.Y.Z. Les releases de GitHub sont verrouillées une fois publiées
+# (immutable releases) : la CI crée donc la release en brouillon avec ses fichiers, puis on la
+# relit, on ajoute les notes et on la publie à la main.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
 
 env:
   REGISTRY: ghcr.io
@@ -32,6 +35,8 @@ jobs:
       - name: Compute version
         id: version
         run: |
+          # Seulement un tag de version (vX.Y.Z), sinon rien n'est publié
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag inattendu : $GITHUB_REF_NAME"; exit 1; }
           VERSION="${GITHUB_REF_NAME#v}"
           echo "full=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "minor=${VERSION%.*}" >> "$GITHUB_OUTPUT"
@@ -88,7 +93,7 @@ jobs:
           docker logout "$REGISTRY" || true
           docker rmi -f $(docker images -q "${IMAGE}") 2>/dev/null || true
 
-  # App de bureau (.deb et AppImage), même version que la release, attachée à la release
+  # App de bureau (.deb et AppImage), même version que le tag, jointe à la release en brouillon
   # avec SHA512SUMS signé par la clé Cosign du dépôt et par la clé SLH-DSA (slh-dsa.pub)
   desktop:
     runs-on: ubuntu-latest
@@ -172,7 +177,9 @@ jobs:
 
       - name: Compute version
         id: version
-        run: echo "full=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag inattendu : $GITHUB_REF_NAME"; exit 1; }
+          echo "full=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
       - name: AppImage tools (versions figées, SHA-256 vérifiés)
         run: ./appimage-tools.sh fetch "$XDG_CACHE_HOME/tauri"
@@ -226,8 +233,17 @@ jobs:
             -in dist/SHA512SUMS -sigfile dist/SHA512SUMS.slhdsa
           cd dist && sha512sum -c SHA512SUMS
 
-      # Jeton automatique de GitHub, limité à ce job (contents: write)
-      - name: Attach to the release
+      # Jeton automatique de GitHub, limité à ce job (contents: write). Crée la release en
+      # brouillon avec les fichiers ; si le brouillon existe déjà (job relancé), remplace ses
+      # fichiers. Une release déjà publiée est verrouillée : GitHub refuse, et c'est voulu.
+      - name: Create the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY"
+          VERSION: ${{ steps.version.outputs.full }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+              --draft --prerelease --verify-tag --title "Cléa ${VERSION}" --notes ""
+          fi
