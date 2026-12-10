@@ -9,13 +9,13 @@ on:
       - "desktop/**"
       - ".github/workflows/desktop.yml"
       - ".github/workflows/release.yml"
-      - "renovate.json"
+      - ".github/dependabot.yml"
   pull_request:
     paths:
       - "desktop/**"
       - ".github/workflows/desktop.yml"
       - ".github/workflows/release.yml"
-      - "renovate.json"
+      - ".github/dependabot.yml"
 
 permissions:
   contents: read
@@ -47,6 +47,6 @@ jobs:
       # aussi, plutôt que le jour de la release
       - name: Check the tools expected by tauri-cli
         run: |
-          VERSION=$(sed -n 's/^ *TAURI_CLI_VERSION: \([^ ]*\) .*/\1/p' ../.github/workflows/release.yml)
+          VERSION=$(sed -n 's/^ *TAURI_CLI_VERSION: *\([^ #]*\).*/\1/p' ../.github/workflows/release.yml)
           ./appimage-tools.sh tauri "$VERSION"
         working-directory: desktop

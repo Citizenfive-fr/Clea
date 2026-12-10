@@ -1,0 +1,45 @@
+# Mises à jour proposées par Dependabot, une fois par semaine. Les corrections de failles
+# arrivent tout de suite, à part (réglage « Dependabot security updates » du dépôt).
+# Pas suivis ici, à mettre à jour à la main : TAURI_CLI_VERSION dans release.yml et le
+# greffon AppImage dans desktop/appimage-tools.txt (desktop.yml vérifie qu'ils vont ensemble).
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /backend
+    schedule:
+      interval: weekly
+
+  # L'app de bureau utilise gtk et webkit2gtk aux mêmes versions que Tauri : une seule PR
+  # pour les mettre à jour ensemble
+  - package-ecosystem: cargo
+    directory: /desktop
+    schedule:
+      interval: weekly
+    groups:
+      tauri-gtk:
+        patterns:
+          - "tauri"
+          - "tauri-build"
+          - "tauri-plugin-opener"
+          - "gtk"
+          - "webkit2gtk"
+
+  # Actions de la CI, épinglées par empreinte. Une nouvelle empreinte de dtolnay/rust-toolchain
+  # ou de sigstore/cosign-installer doit aussi être ajoutée à la liste des actions autorisées
+  # du dépôt (Settings > Actions), sinon la CI de la PR est refusée.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Images de base du Dockerfile
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
+  # PostgreSQL dans docker-compose.yml
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
