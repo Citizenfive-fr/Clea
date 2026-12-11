@@ -8,11 +8,16 @@ WORKDIR /build/backend
 COPY backend/Cargo.toml backend/Cargo.lock ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
     && cargo build --release --locked \
-    && rm -rf src target/release/clea target/release/deps/clea*
+    && rm -rf src
 
 COPY backend/migrations ./migrations
 COPY backend/src ./src
-RUN cargo build --release --locked
+# touch : le vrai code doit paraître plus récent que le programme vide compilé au-dessus,
+# sinon cargo le croit à jour (la 0.3.8 a été publiée avec le programme vide). La dernière
+# ligne refuse l'image si le binaire n'est pas le vrai Cléa.
+RUN touch src/main.rs \
+    && cargo build --release --locked \
+    && ./target/release/clea help 2>&1 | grep -q "clea console"
 # Empty backups folder, owned by the runtime user (distroless has no shell to create it)
 RUN mkdir -p /out/backups
 
