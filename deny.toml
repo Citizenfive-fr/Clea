@@ -1,0 +1,40 @@
+# Règles de cargo-deny pour le serveur (backend/) et l'app de bureau (desktop/).
+# Vérifiées par .github/workflows/dependances.yml. Documentation : https://embarkstudios.github.io/cargo-deny/
+
+# Failles connues (base RustSec, la même que cargo-audit) : une faille ou une bibliothèque
+# retirée par son auteur (yanked) fait échouer la vérification. Pour ignorer une alerte en
+# connaissance de cause, l'ajouter à `ignore` avec la raison.
+[advisories]
+yanked = "deny"
+ignore = []
+
+# Licences acceptées : compatibles avec l'AGPL-3.0 et libres. Une dépendance sous une autre
+# licence (propriétaire, ou absente de cette liste) fait échouer la vérification.
+[licenses]
+allow = [
+    "AGPL-3.0-only",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+# Une même liste pour les deux dossiers : MPL-2.0 ne sert qu'à l'app
+unused-allowed-license = "allow"
+
+# Plusieurs versions d'une même bibliothèque : seulement signalé (inévitable avec Tauri)
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+# Provenance : crates.io uniquement, ni dépôt git ni autre registre
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

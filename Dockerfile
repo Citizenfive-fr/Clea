@@ -4,6 +4,12 @@
 FROM docker.io/library/rust:1-slim-bookworm AS builder
 WORKDIR /build/backend
 
+# cargo-auditable écrit la liste des dépendances dans le binaire : on peut vérifier après
+# installation s'il contient une version touchée par une faille (cargo audit bin ./clea).
+# Pas suivi par Dependabot : version à mettre à jour à la main.
+ARG CARGO_AUDITABLE_VERSION=0.7.8
+RUN cargo install --locked cargo-auditable --version "$CARGO_AUDITABLE_VERSION"
+
 # Build dependencies first so they are cached between code changes
 COPY backend/Cargo.toml backend/Cargo.lock ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
@@ -16,7 +22,7 @@ COPY backend/src ./src
 # sinon cargo le croit à jour (la 0.3.8 a été publiée avec le programme vide). La dernière
 # ligne refuse l'image si le binaire n'est pas le vrai Cléa.
 RUN touch src/main.rs \
-    && cargo build --release --locked \
+    && cargo auditable build --release --locked \
     && ./target/release/clea help 2>&1 | grep -q "clea console"
 # Empty backups folder, owned by the runtime user (distroless has no shell to create it)
 RUN mkdir -p /out/backups

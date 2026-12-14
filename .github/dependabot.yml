@@ -1,7 +1,8 @@
 # Mises à jour proposées par Dependabot, une fois par semaine. Les corrections de failles
 # arrivent tout de suite, à part (réglage « Dependabot security updates » du dépôt).
-# Pas suivis ici, à mettre à jour à la main : TAURI_CLI_VERSION dans release.yml et le
-# greffon AppImage dans desktop/appimage-tools.txt (desktop.yml vérifie qu'ils vont ensemble).
+# Pas suivis ici, à mettre à jour à la main : TAURI_CLI_VERSION dans release.yml, le
+# greffon AppImage dans desktop/appimage-tools.txt (desktop.yml vérifie qu'ils vont ensemble)
+# et CARGO_AUDITABLE_VERSION dans le Dockerfile.
 version: 2
 updates:
   - package-ecosystem: cargo

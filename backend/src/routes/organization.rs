@@ -304,7 +304,10 @@ fn audit_filter(q: &AuditQuery) -> Result<audit::Filter, AppError> {
         value
             .as_deref()
             .filter(|v| !v.is_empty())
-            .map(|v| chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d").map_err(|_| bad(what)))
+            .map(|v| {
+                time::Date::parse(v, time::macros::format_description!("[year]-[month]-[day]"))
+                    .map_err(|_| bad(what))
+            })
             .transpose()
     };
     let hour = |value: Option<u32>, what: &str| match value {

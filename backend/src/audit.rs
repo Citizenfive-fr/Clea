@@ -262,8 +262,8 @@ pub enum Person {
 pub struct Filter {
     /// Entrées plus anciennes que ce numéro (page suivante)
     pub before: Option<i64>,
-    pub date_from: Option<chrono::NaiveDate>,
-    pub date_to: Option<chrono::NaiveDate>,
+    pub date_from: Option<time::Date>,
+    pub date_to: Option<time::Date>,
     /// Heure de début, incluse, et de fin, exclue (0 à 23). « De 22 à 6 » passe minuit.
     pub hour_from: Option<u32>,
     pub hour_to: Option<u32>,
@@ -296,14 +296,20 @@ impl Filter {
         if !self.has_time() {
             return true;
         }
-        let Ok(at) = chrono::DateTime::parse_from_rfc3339(created_at) else {
+        let Ok(at) =
+            time::OffsetDateTime::parse(created_at, &time::format_description::well_known::Rfc3339)
+        else {
             return false;
         };
-        let local = at.naive_utc() - chrono::Duration::minutes(self.utc_offset_minutes.into());
+        let utc = at.to_offset(time::UtcOffset::UTC);
+        let Some(local) = utc.checked_sub(time::Duration::minutes(self.utc_offset_minutes.into()))
+        else {
+            return false;
+        };
         let date = local.date();
         self.date_from.is_none_or(|d| date >= d)
             && self.date_to.is_none_or(|d| date <= d)
-            && self.hour_matches(chrono::Timelike::hour(&local))
+            && self.hour_matches(local.hour().into())
     }
 
     fn chain_matches(&self, chain: Option<&str>) -> bool {
@@ -626,6 +632,18 @@ pub fn retention_months(
     Ok(months.clamp(*RETENTION_MONTHS.start(), *RETENTION_MONTHS.end()))
 }
 
+/// La même date et heure `months` mois plus tôt. Un jour qui n'existe pas dans le mois
+/// d'arrivée devient le dernier jour de ce mois (31 mars moins un mois = 28 ou 29 février).
+fn months_before(at: time::OffsetDateTime, months: u32) -> Option<time::OffsetDateTime> {
+    let index =
+        at.year() * 12 + i32::from(u8::from(at.month())) - 1 - i32::try_from(months).ok()?;
+    let year = index.div_euclid(12);
+    let month = time::Month::try_from(u8::try_from(index.rem_euclid(12) + 1).ok()?).ok()?;
+    let day = at.day().min(month.length(year));
+    let date = time::Date::from_calendar_date(year, month, day).ok()?;
+    Some(at.replace_date(date))
+}
+
 /// Supprime les entrées plus anciennes que la durée de conservation, en partant des plus
 /// anciennes et sans trou : la dernière empreinte supprimée devient le point de départ de
 /// la chaîne. Appelée toutes les heures par le serveur.
@@ -657,10 +675,10 @@ pub async fn purge(db: &PgPool, master_key: &str) -> Result<usize, String> {
                 .as_deref(),
         )
         .map_err(fail)?;
-        let Some(limit) = chrono::Utc::now().checked_sub_months(chrono::Months::new(months)) else {
+        let Some(limit) = months_before(time::OffsetDateTime::now_utc(), months) else {
             continue;
         };
-        let limit = limit.to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+        let limit = fields::date_text(limit);
 
         let rows = sqlx::query(
             "SELECT id, seq, chain, created_at FROM audit_logs
@@ -819,6 +837,36 @@ mod tests {
     }
 
     #[test]
+    fn months_before_keeps_the_day_or_takes_the_last_one() {
+        use time::macros::datetime;
+        let m = |at, n| months_before(at, n).unwrap();
+        assert_eq!(
+            m(datetime!(2026-12-14 10:30 UTC), 1),
+            datetime!(2026-11-14 10:30 UTC)
+        );
+        assert_eq!(
+            m(datetime!(2027-01-15 00:00 UTC), 1),
+            datetime!(2026-12-15 00:00 UTC)
+        );
+        assert_eq!(
+            m(datetime!(2026-12-14 00:00 UTC), 24),
+            datetime!(2024-12-14 00:00 UTC)
+        );
+        assert_eq!(
+            m(datetime!(2027-03-31 08:00 UTC), 1),
+            datetime!(2027-02-28 08:00 UTC)
+        );
+        assert_eq!(
+            m(datetime!(2028-03-31 08:00 UTC), 1),
+            datetime!(2028-02-29 08:00 UTC)
+        );
+        assert_eq!(
+            m(datetime!(2026-12-14 00:00 UTC), 0),
+            datetime!(2026-12-14 00:00 UTC)
+        );
+    }
+
+    #[test]
     fn link_depends_on_previous_entry_and_content() {
         let key = keys::OrgKey::from_key_bytes(&[3u8; 32]).unwrap();
         let (id, action) = stored(1, "v2:aa");
@@ -882,8 +930,8 @@ mod tests {
         };
         assert!(paris.time_matches("2026-11-30T21:30:00.000000Z"));
         let day = Filter {
-            date_from: chrono::NaiveDate::from_ymd_opt(2026, 11, 30),
-            date_to: chrono::NaiveDate::from_ymd_opt(2026, 11, 30),
+            date_from: time::Date::from_calendar_date(2026, time::Month::November, 30).ok(),
+            date_to: time::Date::from_calendar_date(2026, time::Month::November, 30).ok(),
             utc_offset_minutes: -60,
             ..Filter::default()
         };

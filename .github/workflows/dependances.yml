@@ -1,0 +1,45 @@
+name: Dépendances
+
+# Vérifie les dépendances Rust du serveur et de l'app avec cargo-deny (règles dans deny.toml) :
+# failles connues, licences, provenance. Tourne quand les dépendances changent, et chaque
+# semaine, car une faille peut être découverte dans une version déjà utilisée.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - "deny.toml"
+      - ".github/workflows/dependances.yml"
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - "deny.toml"
+      - ".github/workflows/dependances.yml"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-deny:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [backend, desktop]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      # Dernière version : l'outil ne fait que lire, sans secret ni droit d'écriture
+      - name: Install cargo-deny
+        run: cargo install --locked cargo-deny
+      - name: Check ${{ matrix.dir }}
+        run: cargo deny --manifest-path "${{ matrix.dir }}/Cargo.toml" --locked check

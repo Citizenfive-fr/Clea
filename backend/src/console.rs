@@ -298,7 +298,10 @@ fn show_backups(style: &Style, dir: &Path) -> Vec<PathBuf> {
         println!(
             "    {}  {}  {:>8} Ko  {state}",
             style.paint(CYAN, &format!("{:>2}", i + 1)),
-            b.at.format("%d/%m/%Y %H:%M UTC"),
+            b.at.format(time::macros::format_description!(
+                "[day]/[month]/[year] [hour]:[minute] UTC"
+            ))
+            .unwrap_or_default(),
             b.size.div_ceil(1024)
         );
         paths.push(dir.join(&b.file));

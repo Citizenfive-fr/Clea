@@ -13,10 +13,12 @@
 use std::io::Write;
 use std::path::Path;
 
-use chrono::{DateTime, NaiveDateTime, Utc};
 use serde_json::Value;
 use sha2::{Digest, Sha512};
 use sqlx::{AssertSqlSafe, PgPool, Row};
+use time::format_description::well_known::Rfc3339;
+use time::macros::format_description;
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -135,12 +137,16 @@ pub fn is_backup_file_name(name: &str) -> bool {
 }
 
 /// Date of a backup, read from its name (`clea-20261114-103000-1a2b3c4d.backup`, UTC).
-fn date_of(name: &str) -> Option<DateTime<Utc>> {
+fn date_of(name: &str) -> Option<OffsetDateTime> {
     let stamp = name.get(5..20)?;
-    NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S")
+    PrimitiveDateTime::parse(stamp, STAMP)
         .ok()
-        .map(|d| d.and_utc())
+        .map(|d| d.assume_utc())
 }
+
+/// Date et heure dans le nom des fichiers : `20261114-103000` (UTC)
+const STAMP: &[time::format_description::BorrowedFormatItem<'static>] =
+    format_description!("[year][month][day]-[hour][minute][second]");
 
 pub fn fingerprint_name(file: &str) -> String {
     format!("{file}{FINGERPRINT_EXT}")
@@ -203,7 +209,7 @@ pub enum Fingerprint {
 
 pub struct BackupFile {
     pub file: String,
-    pub at: DateTime<Utc>,
+    pub at: OffsetDateTime,
     pub size: u64,
     pub fingerprint: Fingerprint,
 }
@@ -341,7 +347,7 @@ pub struct Settings {
     pub month_day: i32,
     pub week_day: i32,
     pub retention_days: i32,
-    pub last_backup_at: Option<DateTime<Utc>>,
+    pub last_backup_at: Option<OffsetDateTime>,
     /// Date de création de la clé de sauvegarde (RFC 3339)
     pub key_created_at: Option<String>,
 }
@@ -422,8 +428,8 @@ pub async fn load_settings(
         retention_days: int(3, "retention_days")?,
         last_backup_at: values[4]
             .as_deref()
-            .and_then(|v| DateTime::parse_from_rfc3339(v).ok())
-            .map(|d| d.with_timezone(&Utc)),
+            .and_then(|v| OffsetDateTime::parse(v, &Rfc3339).ok())
+            .map(|d| d.to_offset(time::UtcOffset::UTC)),
         key_created_at: values[5].clone(),
     };
     Ok(Loaded {
@@ -451,9 +457,7 @@ pub async fn save_settings(
     let seal = |field: &crate::fields::Field, value: &str| {
         crate::fields::seal(&key, org_id, field, value).map_err(message)
     };
-    let last = settings
-        .last_backup_at
-        .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Micros, true));
+    let last = settings.last_backup_at.map(crate::fields::date_text);
     sqlx::query(
         "UPDATE backup_settings
          SET frequency = $1, month_day = $2, week_day = $3, retention_days = $4,
@@ -531,11 +535,10 @@ pub async fn run(db: &PgPool, master_key: &str, dir: &Path) -> Result<Made, Stri
 
     let id = Uuid::new_v4();
     let data = encrypt_file(&public_key, id, &plaintext)?;
-    let file = format!(
-        "clea-{}-{}.backup",
-        Utc::now().format("%Y%m%d-%H%M%S"),
-        &id.simple().to_string()[..8]
-    );
+    let stamp = OffsetDateTime::now_utc()
+        .format(STAMP)
+        .map_err(|e| format!("Date du fichier : {e}"))?;
+    let file = format!("clea-{}-{}.backup", stamp, &id.simple().to_string()[..8]);
     std::fs::create_dir_all(dir).map_err(|e| format!("Dossier {} : {e}", dir.display()))?;
     write_atomic(&dir.join(&file), &data)?;
     write_atomic(
@@ -545,7 +548,7 @@ pub async fn run(db: &PgPool, master_key: &str, dir: &Path) -> Result<Made, Stri
 
     // Date de la dernière sauvegarde, chiffrée avec les autres réglages
     let mut loaded = load_settings(&mut tx, master_key).await?;
-    loaded.settings.last_backup_at = Some(Utc::now());
+    loaded.settings.last_backup_at = Some(OffsetDateTime::now_utc());
     if let Some(org_id) = loaded.org_id {
         save_settings(&mut tx, master_key, org_id, &loaded.settings).await?;
     }
@@ -564,11 +567,11 @@ pub async fn purge(db: &PgPool, master_key: &str, dir: &Path) -> Result<usize, S
         .settings
         .retention_days
         .clamp(1, 3650);
-    let limit = Utc::now() - chrono::Duration::days(retention_days.into());
+    let limit = OffsetDateTime::now_utc() - Duration::days(retention_days.into());
     delete_older_than(dir, limit)
 }
 
-fn delete_older_than(dir: &Path, limit: DateTime<Utc>) -> Result<usize, String> {
+fn delete_older_than(dir: &Path, limit: OffsetDateTime) -> Result<usize, String> {
     let expired: Vec<BackupFile> = list(dir)?.into_iter().filter(|b| b.at < limit).collect();
     for b in &expired {
         for name in [b.file.clone(), fingerprint_name(&b.file)] {
@@ -607,7 +610,13 @@ pub async fn scheduled(db: &PgPool, master_key: &str, dir: &Path) {
         settings.week_day,
         settings.last_backup_at,
     );
-    if is_due(&frequency, month_day, week_day, last, Utc::now()) {
+    if is_due(
+        &frequency,
+        month_day,
+        week_day,
+        last,
+        OffsetDateTime::now_utc(),
+    ) {
         match run(db, master_key, dir).await {
             Ok(m) => tracing::info!("Sauvegarde faite : {}", m.file),
             Err(e) => tracing::error!("Sauvegarde automatique échouée : {e}"),
@@ -624,11 +633,11 @@ fn is_due(
     frequency: &str,
     month_day: i32,
     week_day: i32,
-    last: Option<DateTime<Utc>>,
-    now: DateTime<Utc>,
+    last: Option<OffsetDateTime>,
+    now: OffsetDateTime,
 ) -> bool {
     match frequency {
-        "daily" => last.is_none_or(|at| now - at >= chrono::Duration::days(1)),
+        "daily" => last.is_none_or(|at| now - at >= Duration::days(1)),
         "weekly" => {
             let due = last_week_day(now, week_day.clamp(1, 7) as u32);
             last.is_none_or(|at| at < due)
@@ -642,30 +651,29 @@ fn is_due(
 }
 
 /// Most recent `day` of the week (1 = Monday) at 00:00 UTC, at or before `now`.
-fn last_week_day(now: DateTime<Utc>, day: u32) -> DateTime<Utc> {
-    use chrono::Datelike;
-    let today = now.weekday().number_from_monday();
+fn last_week_day(now: OffsetDateTime, day: u32) -> OffsetDateTime {
+    let now = now.to_offset(time::UtcOffset::UTC);
+    let today = u32::from(now.weekday().number_from_monday());
     let back = (today + 7 - day) % 7;
-    let date = now.date_naive() - chrono::Duration::days(back.into());
-    date.and_hms_opt(0, 0, 0)
-        .expect("midnight always exists")
-        .and_utc()
+    let date = now.date() - Duration::days(back.into());
+    date.midnight().assume_utc()
 }
 
 /// Most recent `day` of a month at 00:00 UTC, at or before `now`.
-fn last_month_day(now: DateTime<Utc>, day: u32) -> DateTime<Utc> {
-    use chrono::{Datelike, TimeZone};
+fn last_month_day(now: OffsetDateTime, day: u32) -> OffsetDateTime {
+    let now = now.to_offset(time::UtcOffset::UTC);
+    let day = u8::try_from(day.clamp(1, 28)).expect("1 to 28 fits in a u8");
     let (mut year, mut month) = (now.year(), now.month());
     if now.day() < day {
-        (year, month) = if month == 1 {
-            (year - 1, 12)
-        } else {
-            (year, month - 1)
-        };
+        if month == time::Month::January {
+            year -= 1;
+        }
+        month = month.previous();
     }
-    Utc.with_ymd_and_hms(year, month, day, 0, 0, 0)
-        .single()
+    time::Date::from_calendar_date(year, month, day)
         .expect("days 1 to 28 exist in every month")
+        .midnight()
+        .assume_utc()
 }
 
 pub struct Restored {
@@ -842,7 +850,7 @@ mod tests {
         let backups = list(&dir).unwrap();
         assert_eq!(backups.len(), 1);
         assert_eq!(backups[0].fingerprint, Fingerprint::Valid);
-        assert_eq!(backups[0].at.to_rfc3339(), "2026-11-14T10:00:00+00:00");
+        assert_eq!(backups[0].at, time::macros::datetime!(2026-11-14 10:00 UTC));
         assert!(problems(&backups).is_empty());
 
         std::fs::write(dir.join(name), b"changed").unwrap();
@@ -868,7 +876,7 @@ mod tests {
             )
             .unwrap();
         }
-        let limit = "2026-06-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        let limit = OffsetDateTime::parse("2026-06-01T00:00:00Z", &Rfc3339).unwrap();
         assert_eq!(delete_older_than(&dir, limit).unwrap(), 1);
         assert!(!dir.join("clea-20260101-000000-00000001.backup").exists());
         assert!(!dir
@@ -881,7 +889,7 @@ mod tests {
 
     #[test]
     fn schedule_is_due_at_the_right_time() {
-        let t = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+        let t = |s: &str| OffsetDateTime::parse(s, &Rfc3339).unwrap();
         // Monthly on the 15th
         let m15 = |last: Option<&str>, now| is_due("monthly", 15, 1, last.map(t), t(now));
         assert!(m15(None, "2026-11-14T10:00:00Z"));

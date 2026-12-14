@@ -11,6 +11,8 @@
 use hkdf::Hkdf;
 use sha2::Sha256;
 use sqlx::{PgPool, Row};
+use time::{format_description::BorrowedFormatItem, macros::format_description};
+use time::{OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -278,7 +280,19 @@ pub fn seal_recovery_info(
 /// Date et heure actuelles au format enregistré (RFC 3339, UTC, microsecondes) : le même
 /// que celui de la migration, pour que le tri par texte suive l'ordre des dates.
 pub fn now_text() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true)
+    date_text(OffsetDateTime::now_utc())
+}
+
+/// Format des dates enregistrées : « 2026-11-30T03:00:00.000000Z ». Ne pas le changer : le
+/// tri et la purge comparent ces textes entre eux.
+const STORED_DATE: &[BorrowedFormatItem<'static>] =
+    format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:6]Z");
+
+/// Une date au format enregistré (convertie en UTC).
+pub fn date_text(at: OffsetDateTime) -> String {
+    at.to_offset(UtcOffset::UTC)
+        .format(STORED_DATE)
+        .expect("every component of the format exists in an OffsetDateTime")
 }
 
 /// Déjà chiffrée pour ce champ ? (un texte qui commence par hasard par `v2:` ne s'ouvre pas)
@@ -663,6 +677,21 @@ mod tests {
     /// bibliothèque : sinon plus personne ne pourrait se connecter. Valeur calculée à part
     /// (HMAC-SHA256 de la bibliothèque standard Python). Ne jamais la changer pour faire
     /// passer ce test.
+    /// Même texte qu'avant le passage de chrono à time : les dates déjà enregistrées se
+    /// comparent toujours aux nouvelles. Ne jamais changer ces valeurs.
+    #[test]
+    fn date_text_format_is_stable() {
+        use time::macros::datetime;
+        assert_eq!(
+            date_text(datetime!(2026-11-30 03:00:00.5 UTC)),
+            "2026-11-30T03:00:00.500000Z"
+        );
+        assert_eq!(
+            date_text(datetime!(2026-12-01 00:30:00.123456789 +1)),
+            "2026-11-30T23:30:00.123456Z"
+        );
+    }
+
     #[test]
     fn index_format_is_stable() {
         let key = keys::OrgKey::from_key_bytes(&[7u8; 32]).unwrap();

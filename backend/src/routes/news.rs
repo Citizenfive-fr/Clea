@@ -3,7 +3,6 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::collections::HashMap;
@@ -62,6 +61,19 @@ fn is_safe_link(link: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::is_safe_link;
+
+    #[test]
+    fn rss_dates_are_read() {
+        use time::format_description::well_known::Rfc2822;
+        for d in [
+            "Mon, 14 Dec 2026 10:00:00 +0100",
+            "Mon, 14 Dec 2026 10:00:00 GMT",
+            "14 Dec 2026 10:00:00 +0000",
+            "Mon, 14 Dec 2026 10:00 +0100",
+        ] {
+            assert!(time::OffsetDateTime::parse(d, &Rfc2822).is_ok(), "{d}");
+        }
+    }
 
     #[test]
     fn safe_link_accepts_only_https() {
@@ -173,8 +185,9 @@ pub async fn feeds(
 
     items.sort_by(|a, b| {
         let parse = |s: &Option<String>| {
-            s.as_deref()
-                .and_then(|d| DateTime::parse_from_rfc2822(d).ok())
+            s.as_deref().and_then(|d| {
+                time::OffsetDateTime::parse(d, &time::format_description::well_known::Rfc2822).ok()
+            })
         };
         parse(&b.pub_date).cmp(&parse(&a.pub_date))
     });

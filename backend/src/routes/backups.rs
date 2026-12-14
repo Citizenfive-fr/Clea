@@ -105,7 +105,12 @@ pub async fn status(
             .rev()
             .map(|b| json!({
                 "file": b.file,
-                "at": b.at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                "at": b
+                    .at
+                    .format(time::macros::format_description!(
+                        "[year]-[month]-[day]T[hour]:[minute]:[second]Z"
+                    ))
+                    .unwrap_or_default(),
                 "size": b.size,
                 "fingerprint_ok": b.fingerprint == backup::Fingerprint::Valid,
             }))
@@ -311,7 +316,7 @@ pub async fn run(
     let recent = loaded
         .settings
         .last_backup_at
-        .is_some_and(|at| chrono::Utc::now() - at < chrono::Duration::minutes(1));
+        .is_some_and(|at| time::OffsetDateTime::now_utc() - at < time::Duration::minutes(1));
     if recent {
         return Err(AppError::TooManyRequests(
             "Une sauvegarde vient d'être faite. Réessaie dans une minute.".into(),
