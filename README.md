@@ -1,10 +1,22 @@
+<div align="center">
+
 # Cléa
 
 **Conformité, Liberté, Équité, Accessibilité**
 
-> La conformité RGPD sans prestataire ni abonnement. Open-source, self-hosted, privacy by design.
+La conformité RGPD sans prestataire ni abonnement.<br>
+Open-source, self-hosted, privacy by design.
 
-> ⚠ Projet en cours de développement actif, pas encore prêt pour la production.
+[![Licence AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE)
+[![Dernière version](https://img.shields.io/github/v/release/Citizenfive-fr/Clea?include_prereleases&label=version)](https://github.com/Citizenfive-fr/Clea/releases)
+[![CI](https://github.com/Citizenfive-fr/Clea/actions/workflows/ci.yml/badge.svg)](https://github.com/Citizenfive-fr/Clea/actions/workflows/ci.yml)
+
+[Site du projet](https://citizenfive.fr/clea) · [Wiki](https://github.com/Citizenfive-fr/Clea/wiki) · [Installation](https://github.com/Citizenfive-fr/Clea/wiki/Installation) · [Signaler un problème](https://github.com/Citizenfive-fr/Clea/wiki/Signaler-un-problème)
+
+</div>
+
+> [!WARNING]
+> Projet en cours de développement actif, pas encore prêt pour la production.
 
 ---
 
@@ -16,7 +28,8 @@ Cléa est un outil **open-source** et **auto-hébergé** qui vous accompagne dan
 
 Cléa vous **guide à chacune des étapes** : de la compréhension du règlement et des textes qui l'entourent jusqu'au maintien de votre conformité dans le temps.
 
-> ⚠ Cet outil **n'a pas pour but** de faire votre conformité à votre place !
+> [!IMPORTANT]
+> Cet outil **n'a pas pour but** de faire votre conformité à votre place !
 
 ---
 
@@ -54,7 +67,7 @@ Au premier lancement, Cléa **affiche une clé de secours** une seule fois. Il e
 
 ## À propos de l'IA
 
-Par souci de **transparence** : l'IA est utilisée sur ce projet pour la partie technique.
+Par souci de **transparence** : ce projet est assisté par l'IA pour la partie technique.
 
 En revanche, **le travail juridique qui sous-tend Cléa est 100 % humain** et est le fruit de mes recherches, de mes lectures et de ma formation.
 

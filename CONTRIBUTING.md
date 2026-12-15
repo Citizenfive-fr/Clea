@@ -11,7 +11,7 @@ Merci de vouloir aider ! Les issues et les pull requests sont les bienvenues.
 
 - **Sécurité et accessibilité d'abord.** Ce sont les deux exigences non négociables de Cléa.
 - **Tout ce qui peut être chiffré l'est.** Une donnée enregistrée en base est chiffrée avec la clé de l'organisation.
-- **Pas de télémétrie, pas de dépendance propriétaire, pas de ressource externe** dans les pages (polices et scripts sont hébergés par Cléa).
+- **Pas de télémétrie, pas de dépendance propriétaire, pas de prestataire tiers.**
 - **L'interface tutoie** la personne qui l'utilise, avec des phrases simples et sans jargon.
 
 ## Le contenu juridique
@@ -20,7 +20,7 @@ Le contenu juridique de Cléa (RGPD, documentation) est écrit par un humain. Si
 
 ## Le développement assisté par IA
 
-La partie technique de Cléa est développée avec l'assistance de l'IA (voir le [README](README.md)). Tu peux être assisté.e par une IA toi aussi, à condition de relire et de comprendre ce que tu proposes : tu en restes responsable.
+La partie technique de Cléa est développée avec l'assistance de l'IA (voir le [README](README.md)). Tu peux être assisté.e par une IA toi aussi, à condition de relire et de comprendre ce que tu proposes : tu en restes responsable. Si c'est le cas, signale-le.
 
 ## Proposer une modification
 
