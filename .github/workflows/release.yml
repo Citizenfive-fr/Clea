@@ -175,6 +175,14 @@ jobs:
       - name: Install tauri-cli
         run: cargo install tauri-cli --version "=${TAURI_CLI_VERSION}" --locked
 
+      # Liste des dépendances écrite dans le binaire de l'app (cargo audit bin). Version lue dans
+      # le Dockerfile (ARG CARGO_AUDITABLE_VERSION) : un seul endroit à mettre à jour
+      - name: Install cargo-auditable
+        run: |
+          VERSION=$(sed -n 's/^ARG CARGO_AUDITABLE_VERSION=\([0-9.]*\)$/\1/p' Dockerfile)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "CARGO_AUDITABLE_VERSION introuvable dans le Dockerfile"; exit 1; }
+          cargo install cargo-auditable --version "=${VERSION}" --locked
+
       - name: Compute version
         id: version
         run: |
@@ -188,7 +196,12 @@ jobs:
       - name: Build
         env:
           VERSION: ${{ steps.version.outputs.full }}
-        run: cargo tauri build --config "{\"version\":\"${VERSION}\"}"
+        run: |
+          # Tauri runs "<runner> build ...": this wrapper turns it into "cargo auditable build ..."
+          RUNNER="$RUNNER_TEMP/cargo-auditable-runner"
+          printf '#!/bin/sh\nexec cargo auditable "$@"\n' > "$RUNNER"
+          chmod +x "$RUNNER"
+          cargo tauri build --runner "$RUNNER" --config "{\"version\":\"${VERSION}\"}"
         working-directory: desktop
 
       # Une nouvelle version de Tauri peut vouloir un autre linuxdeploy : il doit passer par appimage-tools.txt
@@ -204,6 +217,23 @@ jobs:
           cp desktop/target/release/bundle/deb/*.deb "dist/clea_${VERSION}_amd64.deb"
           cp desktop/target/release/bundle/appimage/*.AppImage "dist/clea_${VERSION}_amd64.AppImage"
           cd dist && sha512sum clea_* > SHA512SUMS && cat SHA512SUMS
+
+      # Vérifie les fichiers qui seront publiés, pas seulement target/ : chaque binaire du .deb
+      # et de l'AppImage doit contenir la liste des dépendances (section .dep-v0)
+      - name: Check the dependency list in the packages
+        env:
+          VERSION: ${{ steps.version.outputs.full }}
+        run: |
+          cd "$RUNNER_TEMP"
+          dpkg-deb -x "$GITHUB_WORKSPACE/dist/clea_${VERSION}_amd64.deb" deb
+          "$GITHUB_WORKSPACE/dist/clea_${VERSION}_amd64.AppImage" --appimage-extract > /dev/null
+          FOUND=0
+          for BIN in $(find deb/usr/bin squashfs-root/usr/bin -type f); do
+            readelf -S "$BIN" | grep -q '\.dep-v0' || { echo "Liste des dépendances absente de $BIN"; exit 1; }
+            echo "$BIN : liste des dépendances présente"
+            FOUND=$((FOUND + 1))
+          done
+          [ "$FOUND" -ge 2 ] || { echo "Binaire de l'app introuvable dans le .deb ou l'AppImage"; exit 1; }
 
       # Une seule signature couvre les deux paquets : leurs SHA-512 sont dans SHA512SUMS
       - name: Sign
