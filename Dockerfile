@@ -6,7 +6,8 @@ WORKDIR /build/backend
 
 # cargo-auditable écrit la liste des dépendances dans le binaire : on peut vérifier après
 # installation s'il contient une version touchée par une faille (cargo audit bin ./clea).
-# Pas suivi par Dependabot : version à mettre à jour à la main.
+# Pas suivi par Dependabot : version à mettre à jour à la main. release.yml la lit ici pour
+# l'app de bureau : garder la forme ARG CARGO_AUDITABLE_VERSION=X.Y.Z.
 ARG CARGO_AUDITABLE_VERSION=0.7.8
 RUN cargo install --locked cargo-auditable --version "$CARGO_AUDITABLE_VERSION"
 
