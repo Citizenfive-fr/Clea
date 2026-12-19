@@ -1,9 +1,9 @@
-//! Input validation shared by the routes (lengths are counted in characters, not bytes).
+//! Validation des saisies, partagée par les routes (longueurs comptées en caractères, pas en octets).
 
 use crate::error::AppError;
 
 const PASSWORD_MIN: usize = 12;
-// Upper bound: Argon2 cost does not grow with length, but huge inputs are pointless
+// Limite haute : le coût d'Argon2 ne grandit pas avec la longueur, mais une saisie énorme ne sert à rien
 const PASSWORD_MAX: usize = 128;
 const USERNAME_MAX: usize = 50;
 const EMAIL_MAX: usize = 254;
@@ -28,7 +28,7 @@ pub fn password(password: &str) -> Result<(), AppError> {
 /// d'utilisateur, pour qu'on ne puisse pas se faire passer pour eux.
 const RESERVED_USERNAMES: &[&str] = &["personne inconnue", "serveur", "compte supprimé"];
 
-/// Returns the trimmed username.
+/// Renvoie le nom d'utilisateur sans espaces autour.
 pub fn username(raw: &str) -> Result<String, AppError> {
     let username = raw.trim();
     let len = username.chars().count();
@@ -64,7 +64,7 @@ pub fn org_name(raw: &str) -> Result<String, AppError> {
     Ok(name.to_string())
 }
 
-/// Returns the trimmed, lowercased email.
+/// Renvoie l'email sans espaces autour, en minuscules.
 pub fn email(raw: &str) -> Result<String, AppError> {
     let email = raw.trim().to_lowercase();
     let valid = email.len() <= EMAIL_MAX

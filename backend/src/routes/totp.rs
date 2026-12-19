@@ -4,8 +4,10 @@ use axum::{
     response::Response,
     Json,
 };
+use hkdf::Hkdf;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::Sha256;
 use sqlx::Row;
 use std::net::SocketAddr;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -22,32 +24,26 @@ use crate::{
 };
 
 /// POST /api/auth/2fa/setup
-/// Generates a TOTP secret, saves it (not yet enabled), returns QR + secret for the UI.
+/// Crée un secret 2FA, l'enregistre (pas encore activé), renvoie le QR code et le secret à la page.
 pub async fn setup(
     session: AuthSession,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, AppError> {
-    // Long-term secret: taken from the OS random source. 32 bytes, the output size of
-    // SHA-256 (RFC 6238 uses keys as long as the hash for HMAC-SHA256)
+    // Secret de longue durée, tiré de l'aléa du système. 32 octets, la taille d'un SHA-256
+    // (la RFC 6238 prend des clés aussi longues que le hachage pour HMAC-SHA256)
     let mut raw = [0u8; 32];
     keys::fill_random(&mut raw);
 
-    let secret_b32 = encode_secret(&raw)?;
-    let totp = new_totp(raw.to_vec(), &session.email)?;
+    let secret_b32 = encode_secret(&raw);
+    let url = otpauth_url(&secret_b32, &session.email);
+    let qr = qr_svg(&url)?;
 
-    let url = totp
-        .to_url()
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-    let qr = totp
-        .to_qr_base64()
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-
-    // Encrypted with the organization key, bound to the user
+    // Chiffré avec la clé de l'organisation, lié à l'utilisateur
     let key = keys::org_key(&state, session.org_id).await?;
     let stored_secret = key.encrypt(session.user_id.as_bytes(), &secret_b32)?;
 
-    // Never replace the secret of an account whose 2FA is already active:
-    // the user must disable it first (which requires the password).
+    // Ne jamais remplacer le secret d'un compte dont la 2FA est déjà active : il faut d'abord
+    // la désactiver (ce qui demande le mot de passe).
     // L'état est chiffré : on le lit, puis la mise à jour ne passe que s'il n'a pas changé
     // entre-temps (même valeur chiffrée en base).
     let enabled_stored: String = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = $1")
@@ -89,7 +85,7 @@ pub struct ConfirmPayload {
 }
 
 /// POST /api/auth/2fa/confirm
-/// Verifies a TOTP code and activates 2FA for the user.
+/// Vérifie un code 2FA et active la 2FA de l'utilisateur.
 pub async fn confirm(
     session: AuthSession,
     State(state): State<AppState>,
@@ -106,10 +102,10 @@ pub async fn confirm(
         .await?
         .decrypt(session.user_id.as_bytes(), &secret_b32)?;
 
-    let step = matching_step(&secret_b32, &session.email, &payload.code)?
+    let step = matching_step(&secret_b32, &payload.code)?
         .ok_or_else(|| AppError::Unauthorized("Code incorrect".into()))?;
 
-    // Store the step so this same code cannot be reused at the next login
+    // Garde le pas pour que ce code ne puisse pas resservir à la prochaine connexion
     let enabled = crate::fields::seal_bool(
         &keys::org_key(&state, session.org_id).await?,
         session.user_id,
@@ -142,7 +138,7 @@ pub struct DisablePayload {
 }
 
 /// POST /api/auth/2fa/disable
-/// Requires current password. Clears secret and disables 2FA.
+/// Demande le mot de passe actuel. Efface le secret et désactive la 2FA.
 pub async fn disable(
     session: AuthSession,
     State(state): State<AppState>,
@@ -203,21 +199,21 @@ pub struct VerifyPayload {
 }
 
 /// POST /api/auth/2fa/verify
-/// Second step of login: validates TOTP code against a pending token, then creates a session.
+/// Deuxième étape de la connexion : vérifie le code avec le jeton en attente, puis crée la session.
 pub async fn verify(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     req_headers: HeaderMap,
     Json(payload): Json<VerifyPayload>,
 ) -> Result<Response, AppError> {
-    // Same IP limiter as the login: failed codes here count towards the IP ban
+    // Même limiteur par IP que la connexion : les codes faux comptent pour le ban de l'IP
     let ip_key = client_key(&req_headers, peer, state.config.trust_proxy);
     state.login_ip_limiter.check(&ip_key).map_err(ban_error)?;
 
     let token_hash = hash_token(&payload.pending_token);
 
     let user_id = {
-        let mut pending = state.pending_2fa.lock().unwrap();
+        let mut pending = state.pending_2fa.lock().unwrap_or_else(|p| p.into_inner());
         match pending.get_mut(&token_hash) {
             None => {
                 drop(pending);
@@ -240,7 +236,7 @@ pub async fn verify(
     };
 
     let row = sqlx::query(
-        "SELECT email, organization_id, role, totp_secret
+        "SELECT organization_id, role, totp_secret
          FROM users WHERE id = $1",
     )
     .bind(user_id)
@@ -256,31 +252,25 @@ pub async fn verify(
         &crate::fields::USER_ROLE,
         &row.get::<String, _>("role"),
     )?;
-    let email = crate::fields::open(
-        &key,
-        user_id,
-        &crate::fields::USER_EMAIL,
-        &row.get::<String, _>("email"),
-    )?;
     let secret_b32: Option<String> = row.try_get("totp_secret").ok().flatten();
     let secret_b32 = secret_b32.ok_or_else(|| AppError::Internal("2FA secret manquant".into()))?;
     let secret_b32 = key.decrypt(user_id.as_bytes(), &secret_b32)?;
 
-    // Per-user ban: applies across logins and pending tokens, and grows on repeat
+    // Ban par utilisateur : vaut pour toutes les connexions et tous les jetons, et s'allonge à chaque récidive
     let user_key = user_id.to_string();
     state
         .totp_user_limiter
         .check(&user_key)
         .map_err(ban_error)?;
 
-    let Some(step) = matching_step(&secret_b32, &email, &payload.code)? else {
+    let Some(step) = matching_step(&secret_b32, &payload.code)? else {
         state.totp_user_limiter.record_failure(&user_key);
         state.login_ip_limiter.record_failure(&ip_key);
         crate::audit::log_in_background(&state, org_id, user_id, "auth.2fa_failed");
         return Err(AppError::Unauthorized("Code 2FA incorrect".into()));
     };
 
-    // Atomic anti-replay: only accept a step newer than the last one used
+    // Anti-rejeu en une seule requête : seul un pas plus récent que le dernier utilisé est accepté
     let accepted = sqlx::query(
         "UPDATE users SET totp_last_step = $2
          WHERE id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2)",
@@ -295,33 +285,37 @@ pub async fn verify(
         return Err(AppError::Unauthorized("Code 2FA déjà utilisé".into()));
     }
 
-    // Consume the pending token — one-time use
-    state.pending_2fa.lock().unwrap().remove(&token_hash);
+    // Le jeton en attente ne sert qu'une fois
+    state
+        .pending_2fa
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remove(&token_hash);
     state.totp_user_limiter.clear_failures(&user_key);
 
     create_session(&state, user_id, org_id, role, "auth.login_2fa").await
 }
 
-/// Stores a pending 2FA token in memory. Returns the plaintext token to send to the client.
+/// Garde un jeton 2FA en attente en mémoire. Renvoie le jeton en clair, à envoyer au client.
 pub fn create_pending_token(state: &AppState, user_id: Uuid) -> String {
     let token = random_token();
     let token_hash = hash_token(&token);
     state
         .pending_2fa
         .lock()
-        .unwrap()
+        .unwrap_or_else(|p| p.into_inner())
         .insert(token_hash, (user_id, Instant::now(), 0u8));
     token
 }
 
-/// Returns the time step (30 s units) matching the code, tolerating ±1 step of clock skew.
-/// The step is returned so callers can reject replays of an already used code.
-fn matching_step(secret_b32: &str, email: &str, code: &str) -> Result<Option<i64>, AppError> {
+/// Renvoie le pas (tranche de 30 s) qui correspond au code, avec une tolérance de ±1 pas pour
+/// les horloges décalées. Le pas est renvoyé pour refuser un code déjà utilisé.
+fn matching_step(secret_b32: &str, code: &str) -> Result<Option<i64>, AppError> {
     if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
         return Ok(None);
     }
 
-    let totp = new_totp(decode_secret(secret_b32)?, email)?;
+    let secret = decode_secret(secret_b32)?;
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -329,10 +323,10 @@ fn matching_step(secret_b32: &str, email: &str, code: &str) -> Result<Option<i64
         .as_secs() as i64;
     let current_step = now / 30;
 
-    // Check every candidate (no early exit) to keep timing independent of the match
+    // Teste tous les pas (sans sortir avant) : la durée ne dépend pas du résultat
     let mut found = None;
     for step in (current_step - 1)..=(current_step + 1) {
-        let expected = totp.generate((step * 30) as u64).to_string();
+        let expected = totp_code(&secret, step as u64);
         if constant_time_eq(expected.as_bytes(), code.as_bytes()) {
             found = Some(step);
         }
@@ -340,32 +334,108 @@ fn matching_step(secret_b32: &str, email: &str, code: &str) -> Result<Option<i64
     Ok(found)
 }
 
-/// Base32 form of the secret: what is stored (encrypted) and shown to the user.
-fn encode_secret(raw: &[u8]) -> Result<String, AppError> {
-    Ok(totp_rs::Secret::from(raw).to_base32())
+// Réglages de la 2FA, les mêmes partout : HMAC-SHA256, 6 chiffres, pas de 30 secondes.
+// SHA-256 et pas SHA-1 : le guide de l'ANSSI (ANSSI-PG-083 v3.00, RègleMAC.1) refuse un MAC
+// construit sur SHA-1. Les changer casserait tous les comptes qui ont activé la 2FA.
+const TOTP_ISSUER: &str = "Cléa";
+
+/// Alphabet base32 de la RFC 4648, celui des applications d'authentification.
+const BASE32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/// Code à 6 chiffres pour un pas de 30 secondes (RFC 6238, calcul de la RFC 4226).
+fn totp_code(secret: &[u8], step: u64) -> String {
+    // L'étape « extract » de HKDF est exactement HMAC-SHA256(clé = sel, message), comme dans
+    // `fields::index`. Ici la clé est le secret et le message le numéro du pas.
+    let (mac, _) = Hkdf::<Sha256>::extract(Some(secret), &step.to_be_bytes());
+    // Troncature de la RFC 4226 : 4 octets lus à une position donnée par le dernier octet
+    let offset = usize::from(mac[31] & 0x0f);
+    let number = u32::from_be_bytes([
+        mac[offset] & 0x7f,
+        mac[offset + 1],
+        mac[offset + 2],
+        mac[offset + 3],
+    ]);
+    format!("{:06}", number % 1_000_000)
+}
+
+/// Secret en base32 (sans `=`) : ce qui est enregistré (chiffré) et montré à l'utilisateur.
+fn encode_secret(raw: &[u8]) -> String {
+    let mut out = String::new();
+    let (mut buffer, mut bits) = (0u32, 0u32);
+    for &byte in raw {
+        buffer = (buffer << 8) | u32::from(byte);
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            out.push(char::from(BASE32[((buffer >> bits) & 31) as usize]));
+        }
+    }
+    if bits > 0 {
+        out.push(char::from(BASE32[((buffer << (5 - bits)) & 31) as usize]));
+    }
+    out
 }
 
 fn decode_secret(secret_b32: &str) -> Result<Vec<u8>, AppError> {
-    totp_rs::Secret::try_from_base32(secret_b32)
-        .map(|s| s.to_vec())
-        .map_err(|e| AppError::Internal(e.to_string()))
+    let mut out = Vec::new();
+    let (mut buffer, mut bits) = (0u32, 0u32);
+    for c in secret_b32.trim_end_matches('=').bytes() {
+        let value = BASE32
+            .iter()
+            .position(|&a| a == c.to_ascii_uppercase())
+            .ok_or_else(|| AppError::Internal("Secret 2FA illisible".into()))?;
+        buffer = (buffer << 5) | value as u32;
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+        }
+    }
+    Ok(out)
 }
 
-/// The one TOTP setting used everywhere: HMAC-SHA256, 6 digits, 30 s, issuer "Cléa".
-/// SHA-256 and not SHA-1: the ANSSI guide (ANSSI-PG-083 v3.00, RègleMAC.1) does not accept
-/// a MAC built on SHA-1. Changing these breaks every enrolled account.
-fn new_totp(secret: Vec<u8>, email: &str) -> Result<totp_rs::Totp, AppError> {
-    // Every setting written out, so a change of library defaults cannot slip in
-    totp_rs::Builder::new()
-        .with_algorithm(totp_rs::Algorithm::SHA256)
-        .with_digits(6)
-        .with_skew(1)
-        .with_step_duration(30)
-        .with_secret(secret)
-        .with_issuer(Some("Cléa"))
-        .with_account_name(email)
-        .build()
-        .map_err(|e| AppError::Internal(e.to_string()))
+/// Lien `otpauth://` lu par les applications d'authentification (mis dans le QR code).
+fn otpauth_url(secret_b32: &str, email: &str) -> String {
+    let issuer = percent_encode(TOTP_ISSUER);
+    format!(
+        "otpauth://totp/{issuer}:{}?secret={secret_b32}&algorithm=SHA256&issuer={issuer}",
+        percent_encode(email)
+    )
+}
+
+/// Encode tout sauf les caractères sûrs dans une URL (lettres, chiffres, `-._~`).
+fn percent_encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// QR code du lien `otpauth://`, en SVG (noir sur fond blanc, marge de 4 modules).
+fn qr_svg(text: &str) -> Result<String, AppError> {
+    use std::fmt::Write;
+    let qr = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium)
+        .map_err(|e| AppError::Internal(format!("QR code : {e:?}")))?;
+    const BORDER: i32 = 4;
+    let size = qr.size() + 2 * BORDER;
+    let mut path = String::new();
+    for y in 0..qr.size() {
+        for x in 0..qr.size() {
+            if qr.get_module(x, y) {
+                let _ = write!(path, "M{},{}h1v1h-1z", x + BORDER, y + BORDER);
+            }
+        }
+    }
+    Ok(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {size} {size}\" \
+         shape-rendering=\"crispEdges\"><rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\
+         <path d=\"{path}\" fill=\"#000\"/></svg>"
+    ))
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -376,24 +446,46 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 mod tests {
     use super::*;
 
-    /// Codes from the SHA-256 test vectors of RFC 6238 (appendix B, last 6 digits): a library
-    /// update must give the same secret encoding, the same codes and the same otpauth link,
-    /// or every enrolled authenticator app stops working.
+    /// Codes des vecteurs de test SHA-256 de la RFC 6238 (annexe B, 6 derniers chiffres) : le
+    /// code doit garder le même encodage du secret, les mêmes codes et le même lien otpauth,
+    /// sinon toutes les applications d'authentification déjà configurées cessent de marcher.
     #[test]
     fn codes_and_link_stay_compatible_with_enrolled_apps() {
         let raw = b"12345678901234567890123456789012".to_vec();
-        let b32 = encode_secret(&raw).unwrap();
+        let b32 = encode_secret(&raw);
         assert_eq!(b32, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA");
         assert_eq!(decode_secret(&b32).unwrap(), raw);
 
-        let totp = new_totp(raw, "owner@test.local").unwrap();
-        assert_eq!(totp.generate(59).to_string(), "119246");
-        assert_eq!(totp.generate(1_111_111_109).to_string(), "084774");
-        assert_eq!(totp.generate(2_000_000_000).to_string(), "698825");
+        // Heures de la RFC (59 s, etc.) divisées par le pas de 30 s
+        assert_eq!(totp_code(&raw, 59 / 30), "119246");
+        assert_eq!(totp_code(&raw, 1_111_111_109 / 30), "084774");
+        assert_eq!(totp_code(&raw, 2_000_000_000 / 30), "698825");
+        let url = otpauth_url(&b32, "owner@test.local");
         assert_eq!(
-            totp.to_url().unwrap(),
+            url,
             "otpauth://totp/Cl%C3%A9a:owner%40test.local?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA&algorithm=SHA256&issuer=Cl%C3%A9a"
         );
-        assert!(totp.to_qr_base64().is_ok());
+        let svg = qr_svg(&url).unwrap();
+        assert!(svg.starts_with("<svg ") && svg.ends_with("</svg>"));
+    }
+
+    /// Base32 : vecteurs de la RFC 4648 (sans `=`), aller-retour, minuscules et `=` acceptés,
+    /// caractère inconnu refusé.
+    #[test]
+    fn base32_follows_rfc_4648() {
+        for (raw, b32) in [
+            ("", ""),
+            ("f", "MY"),
+            ("fo", "MZXQ"),
+            ("foo", "MZXW6"),
+            ("foob", "MZXW6YQ"),
+            ("fooba", "MZXW6YTB"),
+            ("foobar", "MZXW6YTBOI"),
+        ] {
+            assert_eq!(encode_secret(raw.as_bytes()), b32);
+            assert_eq!(decode_secret(b32).unwrap(), raw.as_bytes());
+        }
+        assert_eq!(decode_secret("mzxw6ytboi======").unwrap(), b"foobar");
+        assert!(decode_secret("MZXW1").is_err());
     }
 }

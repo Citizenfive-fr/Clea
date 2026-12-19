@@ -1,9 +1,9 @@
-//! `clea console`: the host commands in a menu, each one explained, with confirmation before
-//! anything risky. Same code as the command line (commands.rs), nothing more.
+//! `clea console` : les commandes de l'hébergeur dans un menu, chacune expliquée, avec une
+//! confirmation avant toute action risquée. Même code que la ligne de commande (commands.rs).
 //!
-//! Colors and the big title only in a real terminal, and never with NO_COLOR: a screen
-//! reader would otherwise read the drawing character by character. The menu never relies
-//! on color alone (states are also written in words).
+//! Couleurs et grand titre seulement dans un vrai terminal, et jamais avec NO_COLOR : sinon un
+//! lecteur d'écran lirait le dessin caractère par caractère. Le menu ne repose jamais sur la
+//! couleur seule (les états sont aussi écrits en toutes lettres).
 
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use crate::{backup, cli, commands, config::Config};
 
 type Rgb = (u8, u8, u8);
 
-// Colors of tokens.css, converted from OKLCH to sRGB
+// Couleurs de tokens.css, converties d'OKLCH en sRGB
 const CYAN: Rgb = (24, 177, 205); // --brand-cyan
 const TEAL: Rgb = (78, 190, 125); // --brand-teal
 const VIOLET: Rgb = (123, 101, 209); // --brand-pink
@@ -22,7 +22,7 @@ const SOFT: Rgb = (149, 160, 166); // --soft-fg
 const DANGER: Rgb = (254, 185, 189); // --danger-fg
 const SUCCESS: Rgb = (164, 222, 183); // --success-fg
 
-/// "ANSI Shadow" style, drawn by hand, with the accent on the É.
+/// Style « ANSI Shadow », dessiné à la main, avec l'accent sur le É.
 const BANNER: [&str; 7] = [
     "                   ▄▄▀▀       ",
     " ██████╗██╗     ███████╗ █████╗ ",
@@ -63,7 +63,7 @@ impl Style {
     }
 }
 
-/// Aurora gradient, cyan -> teal -> violet, for `t` from 0 to 1.
+/// Dégradé aurore, cyan -> teal -> violet, pour `t` de 0 à 1.
 fn gradient(t: f32) -> Rgb {
     let stops = [CYAN, TEAL, VIOLET];
     let t = t.clamp(0.0, 1.0) * (stops.len() - 1) as f32;
@@ -151,7 +151,7 @@ fn print_menu(style: &Style, running: Option<bool>, config: &Config) {
         style.paint(SOFT, "État")
     );
 
-    // Actions that need Cléa stopped are marked in words, not only in color
+    // Les actions qui demandent d'arrêter Cléa sont signalées en mots, pas seulement en couleur
     let stopped_only = running == Some(true);
     let item = |key: &str, label: &str, needs_stop: bool| {
         let key = style.paint(CYAN, key);
@@ -185,7 +185,7 @@ fn print_menu(style: &Style, running: Option<bool>, config: &Config) {
     item("q", "Quitter", false);
 }
 
-/// Reads one line. None at the end of the input (Ctrl+D): the console stops.
+/// Lit une ligne. None à la fin de l'entrée (Ctrl+D) : la console s'arrête.
 fn prompt(style: &Style, question: &str) -> Option<String> {
     print!("\n  {} ", style.paint(CYAN, &format!("{question} :")));
     io::stdout().flush().ok();
@@ -213,7 +213,7 @@ fn success(style: &Style, text: &str) {
     println!("  {}", style.paint(SUCCESS, text));
 }
 
-/// Asks to type `word` before a risky action. Anything else cancels.
+/// Demande de taper `word` avant une action risquée. Toute autre réponse annule.
 fn confirm(style: &Style, word: &str) -> bool {
     let ok = prompt(
         style,
@@ -226,15 +226,15 @@ fn confirm(style: &Style, word: &str) -> bool {
     ok
 }
 
-/// Whether an answer looks like a key typed instead of a file path.
+/// Dit si une réponse ressemble à une clé tapée au lieu d'un chemin de fichier.
 fn looks_like_a_key(input: &str) -> bool {
     let upper = input.trim().to_uppercase();
     upper.starts_with("CLEA-")
         || (upper.len() >= 64 && upper.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// Asks for the path of a file holding a key. Keys are never typed here: they would stay
-/// on screen and in the terminal scrollback.
+/// Demande le chemin d'un fichier qui contient une clé. Les clés ne sont jamais tapées ici :
+/// elles resteraient à l'écran et dans l'historique du terminal.
 fn ask_key_file(style: &Style, what: &str) -> Option<String> {
     let path = prompt(style, &format!("Chemin du fichier qui contient {what}"))?;
     if path.is_empty() {
@@ -256,7 +256,7 @@ fn ask_key_file(style: &Style, what: &str) -> Option<String> {
     Some(path)
 }
 
-/// Refuses the actions that need Cléa stopped while it is running.
+/// Refuse les actions qui demandent d'arrêter Cléa pendant qu'il tourne.
 fn needs_stopped(style: &Style, running: Option<bool>) -> bool {
     if running == Some(true) {
         error(
@@ -275,7 +275,7 @@ fn report(style: &Style, result: Result<(), String>) {
     }
 }
 
-/// Lists the backups of BACKUP_DIR, newest first, numbered from 1.
+/// Liste les sauvegardes de BACKUP_DIR, de la plus récente à la plus ancienne, numérotées à partir de 1.
 fn show_backups(style: &Style, dir: &Path) -> Vec<PathBuf> {
     let backups = match backup::list(dir) {
         Ok(b) => b,

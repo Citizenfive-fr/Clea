@@ -25,7 +25,7 @@
       background: transparent; border: 1px solid color-mix(in oklch, var(--soft-fg) 45%, transparent);
       transition: color 0.15s, border-color 0.15s;
     }
-    /* Invisible margin: the target stays at least 24px wide (WCAG 2.2) */
+    /* Marge invisible : la cible garde au moins 24px de large (WCAG 2.2) */
     .help-btn::before { content: ''; position: absolute; inset: -5px; }
     .help-btn:hover, .help-btn[aria-expanded="true"] { color: var(--fg); border-color: var(--soft-fg); }
     .help-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -253,18 +253,10 @@
     </div>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
-    // Construit un élément : les attributs passent par setAttribute et le texte par des nœuds
-    // texte, donc une donnée de l'API ne peut jamais devenir du HTML
-    function el(tag, attrs = {}, ...children) {
-      const node = document.createElement(tag);
-      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-      node.append(...children.filter(c => c !== null));
-      return node;
-    }
 
     // --- Backups ---
-    const byId = (id) => document.getElementById(id);
     let backupKeyPending = false;
 
     function backupMessage(error, ok) {
@@ -288,7 +280,7 @@
       const res = await fetch('/api/backups').catch(() => null);
       byId('backup-section').setAttribute('aria-busy', 'false');
       if (!res || !res.ok) {
-        const d = res ? await res.json().catch(() => ({})) : {};
+        const d = res ? await readJson(res) : {};
         backupMessage(d.error || 'Impossible de charger les sauvegardes.');
         return;
       }
@@ -344,7 +336,7 @@
       btn.textContent = 'Sauvegarde en cours…';
       try {
         const res = await fetch('/api/backups/run', { method: 'POST' });
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         if (!res.ok) { backupMessage(d.error || 'Erreur.'); return; }
         backupMessage('', 'Sauvegarde faite.');
         loadBackups();
@@ -364,7 +356,7 @@
         body: JSON.stringify({ backup_key: byId('backup-verify-key').value.trim() }),
       }).catch(() => null);
       if (!res) { backupMessage('Impossible de contacter le serveur.'); return; }
-      const d = await res.json().catch(() => ({}));
+      const d = await readJson(res);
       if (!res.ok) { backupMessage(d.error || 'Erreur.'); return; }
       byId('backup-verify-key').value = '';
       const n = d.backups;
@@ -392,7 +384,7 @@
       }).catch(() => null);
       if (!res) { backupMessage('Impossible de contacter le serveur.'); return; }
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         backupMessage(d.error || 'Erreur.');
         return;
       }
@@ -408,7 +400,7 @@
         body: JSON.stringify({ password: input.value }),
       }).catch(() => null);
       if (!res) { backupMessage('Impossible de contacter le serveur.'); return; }
-      const d = await res.json().catch(() => ({}));
+      const d = await readJson(res);
       if (!res.ok) { backupMessage(d.error || 'Erreur.'); return; }
       input.value = '';
       byId('backup-off').hidden = true;
@@ -437,7 +429,7 @@
       }
     }
 
-    // The day field only shows for the frequency that uses it
+    // Le champ du jour ne s'affiche que pour la fréquence qui l'utilise
     function toggleScheduleDay() {
       const frequency = byId('backup-frequency').value;
       const weekly = frequency === 'weekly';
@@ -471,7 +463,7 @@
       if (form.dataset.form === 'verifyKey') verifyKey();
     });
 
-    // Inline handlers are blocked by the CSP: one delegated listener instead
+    // La CSP bloque les gestionnaires en ligne : un seul écouteur délégué à la place
     document.addEventListener('click', (e) => {
       const el = e.target.closest('[data-action]');
       if (!el) return;

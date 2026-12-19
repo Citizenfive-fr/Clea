@@ -1,9 +1,9 @@
-//! In-memory failure counter with temporary bans of increasing length.
+//! Compteur d'échecs en mémoire, avec des bans temporaires de plus en plus longs.
 //!
-//! After `max_failures` failures inside `window`, the key is banned. Each new ban
-//! doubles the duration (base, 2x, 4x...) up to `max_ban`. Strikes are forgotten
-//! after `STRIKE_MEMORY` without activity. Nothing is persisted: keys (IP, email)
-//! only live in memory and are lost on restart.
+//! Après `max_failures` échecs dans `window`, la clé est bannie. Chaque nouveau ban double la
+//! durée (base, 2x, 4x...) jusqu'à `max_ban`. Les récidives sont oubliées après `STRIKE_MEMORY`
+//! sans activité. Rien n'est enregistré : les clés (IP, email) ne vivent qu'en mémoire et sont
+//! perdues au redémarrage.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -15,7 +15,7 @@ use axum::http::HeaderMap;
 use crate::error::AppError;
 
 const STRIKE_MEMORY: Duration = Duration::from_secs(24 * 3600);
-/// Hard cap on tracked keys, so random emails or spoofed IPs cannot exhaust memory
+/// Nombre maximum de clés suivies, pour que des emails au hasard ou des IP usurpées ne remplissent pas la mémoire
 const MAX_ENTRIES: usize = 100_000;
 
 struct Entry {
@@ -45,7 +45,7 @@ impl RateLimiter {
         }
     }
 
-    /// Err(remaining ban time) if the key is currently banned.
+    /// Err(temps de ban restant) si la clé est bannie en ce moment.
     pub fn check(&self, key: &str) -> Result<(), Duration> {
         self.check_at(key, Instant::now())
     }
@@ -54,7 +54,7 @@ impl RateLimiter {
         self.record_failure_at(key, Instant::now());
     }
 
-    /// Forgets the failures of a key (strikes are kept).
+    /// Oublie les échecs d'une clé (les récidives sont gardées).
     pub fn clear_failures(&self, key: &str) {
         if let Some(e) = self
             .entries
@@ -66,7 +66,7 @@ impl RateLimiter {
         }
     }
 
-    /// Drops entries with no active ban and no recent activity.
+    /// Retire les entrées sans ban en cours et sans activité récente.
     pub fn purge(&self) {
         self.purge_at(Instant::now());
     }
@@ -98,7 +98,7 @@ impl RateLimiter {
             last_seen: now,
         });
 
-        // Old strikes are forgotten after a long quiet period
+        // Les vieilles récidives sont oubliées après une longue période calme
         if now.duration_since(entry.last_seen) >= STRIKE_MEMORY {
             entry.strikes = 0;
         }
@@ -134,7 +134,7 @@ fn purge_entries(entries: &mut HashMap<String, Entry>, now: Instant, window: Dur
     });
 }
 
-/// 429 error telling the user how long the ban lasts.
+/// Erreur 429 qui dit à l'utilisateur combien de temps dure le ban.
 pub fn ban_error(remaining: Duration) -> AppError {
     let minutes = remaining.as_secs().div_ceil(60).max(1);
     AppError::TooManyRequests(format!(
@@ -142,10 +142,10 @@ pub fn ban_error(remaining: Duration) -> AppError {
     ))
 }
 
-/// Client IP used as rate-limit key.
-/// With `trust_proxy`, the rightmost X-Forwarded-For entry is used: it is the one added
-/// by our own reverse proxy, unlike the left ones which the client can forge.
-/// IPv6 addresses are reduced to their /64 prefix (one subscriber = one /64).
+/// IP du client, utilisée comme clé du limiteur.
+/// Avec `trust_proxy`, on prend l'entrée la plus à droite de X-Forwarded-For : c'est celle
+/// ajoutée par notre propre reverse proxy, alors que celles de gauche peuvent être inventées
+/// par le client. Les adresses IPv6 sont réduites à leur préfixe /64 (un abonné = un /64).
 pub fn client_key(headers: &HeaderMap, peer: SocketAddr, trust_proxy: bool) -> String {
     let forwarded = trust_proxy
         .then(|| {
@@ -198,7 +198,7 @@ mod tests {
         assert!(rl.check_at("ip", t0 + Duration::from_secs(5)).is_err());
         assert!(rl.check_at("ip", t0 + Duration::from_secs(11)).is_ok());
 
-        // Second offense: 20 s
+        // Deuxième récidive : 20 s
         let t1 = t0 + Duration::from_secs(11);
         for _ in 0..3 {
             rl.record_failure_at("ip", t1);
@@ -206,7 +206,7 @@ mod tests {
         assert!(rl.check_at("ip", t1 + Duration::from_secs(15)).is_err());
         assert!(rl.check_at("ip", t1 + Duration::from_secs(21)).is_ok());
 
-        // Third offense: 40 s, then capped at 40 s
+        // Troisième : 40 s, puis plafonné à 40 s
         let t2 = t1 + Duration::from_secs(21);
         for _ in 0..3 {
             rl.record_failure_at("ip", t2);
@@ -242,7 +242,7 @@ mod tests {
         assert_eq!(client_key(&h, peer, false), "10.0.0.1");
         assert_eq!(client_key(&h, peer, true), "203.0.113.7");
 
-        // IPv6: all addresses of one /64 share the same key
+        // IPv6 : toutes les adresses d'un même /64 partagent la même clé
         let mut h6 = HeaderMap::new();
         h6.insert(
             "x-forwarded-for",

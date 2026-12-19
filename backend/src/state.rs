@@ -18,25 +18,25 @@ type Pending2faStore = Arc<Mutex<HashMap<String, (Uuid, Instant, u8)>>>;
 pub struct AppState {
     pub db: PgPool,
     pub config: Arc<Config>,
-    /// Failed logins per client IP (all emails): temporary ban, longer on each repeat
+    /// Connexions ratées par IP (tous emails confondus) : ban temporaire, plus long à chaque récidive
     pub login_ip_limiter: Arc<RateLimiter>,
-    /// Failed logins per email, higher threshold: backstop against attacks spread over many IPs
+    /// Connexions ratées par email, seuil plus haut : filet contre les attaques réparties sur beaucoup d'IP
     pub login_email_limiter: Arc<RateLimiter>,
-    /// Failed 2FA codes per user (5 per 15 min), escalating bans
+    /// Codes 2FA ratés par utilisateur (5 par 15 min), bans de plus en plus longs
     pub totp_user_limiter: Arc<RateLimiter>,
-    /// Failed password re-checks of a logged-in user (password change, 2FA disable)
+    /// Mots de passe ratés d'un utilisateur connecté (changement de mot de passe, désactivation de la 2FA)
     pub reauth_limiter: Arc<RateLimiter>,
-    /// Opened organization keys, so they are not unlocked on every request (lost on restart)
+    /// Clés d'organisation ouvertes, pour ne pas les déverrouiller à chaque requête (perdues au redémarrage)
     pub org_keys: Arc<Mutex<HashMap<Uuid, OrgKey>>>,
-    /// Outbound HTTP client (RSS feeds only)
+    /// Client HTTP sortant (flux RSS seulement)
     pub http: reqwest::Client,
-    /// Last fetched items per feed source (name -> fetch time, items), see routes/news.rs
+    /// Derniers articles récupérés par flux (nom -> heure de récupération, articles), voir routes/news.rs
     pub news_cache: NewsCache,
-    /// Bounds concurrent Argon2 operations (memory and CPU heavy)
+    /// Limite les calculs Argon2 en parallèle (lourds en mémoire et en calcul)
     pub hash_permits: Arc<Semaphore>,
-    /// Valid hash of a random password, checked when the user does not exist (login timing)
+    /// Hash valide d'un mot de passe aléatoire, vérifié quand l'utilisateur n'existe pas (durée de connexion)
     pub dummy_hash: Arc<String>,
-    /// (user_id, created_at, attempt_count) keyed by hashed pending token — expires after 5 min
+    /// (user_id, created_at, nombre d'essais) par jeton en attente haché : expire après 5 min
     pub pending_2fa: Pending2faStore,
 }
 

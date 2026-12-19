@@ -18,7 +18,7 @@ pub enum AppError {
 
 impl From<sqlx::Error> for AppError {
     fn from(e: sqlx::Error) -> Self {
-        // A violated UNIQUE constraint (email, username...) is a client conflict, not a server fault
+        // Une contrainte UNIQUE violée (email, nom d'utilisateur...) est un conflit côté client, pas une panne du serveur
         if let sqlx::Error::Database(db) = &e {
             if db.is_unique_violation() {
                 return AppError::Conflict("Cette valeur existe déjà".into());
@@ -38,7 +38,7 @@ impl IntoResponse for AppError {
             AppError::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
             AppError::TooManyRequests(msg) => (StatusCode::TOO_MANY_REQUESTS, msg),
             AppError::Internal(msg) => {
-                // Keep details in server logs only, never expose them to the client
+                // Le détail reste dans les logs du serveur, jamais envoyé au client
                 tracing::error!("Erreur interne : {}", msg);
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,

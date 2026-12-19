@@ -1,18 +1,20 @@
-//! Recovery key: lets the owner reopen the organization key if the master key is lost.
+//! Clé de secours : permet au propriétaire de rouvrir la clé de l'organisation si la clé
+//! maîtresse est perdue.
 //!
-//! A key pair is generated at setup. The organization key is also locked for the public key
-//! with HPKE (RFC 9180), post-quantum hybrid: KEM ML-KEM-1024 + P-384 (`MLKEM1024-P384`,
-//! id 0x0051, draft-ietf-hpke-pq) + HKDF-SHA384 + AES-256-GCM, the suite of the draft's test
-//! vectors. The data stays safe as long as
-//! one of the two (ML-KEM or P-384) holds. The private key is a 32-byte seed, shown once to
-//! the owner and never stored.
+//! Une paire de clés est créée au setup. La clé de l'organisation est aussi verrouillée pour
+//! la clé publique, avec HPKE (RFC 9180) en hybride post-quantique : KEM ML-KEM-1024 + P-384
+//! (`MLKEM1024-P384`, id 0x0051, draft-ietf-hpke-pq) + HKDF-SHA384 + AES-256-GCM, la suite des
+//! vecteurs de test du draft. Les données restent protégées tant que l'un des deux (ML-KEM ou
+//! P-384) tient. La clé privée est une graine de 32 octets, montrée une fois au propriétaire
+//! et jamais enregistrée.
 //!
-//! Stored formats: public key `p2:` + hex, locked key `r2:` + hex(encapsulated key || ciphertext).
-//! Displayed format: `CLEA-RECOVERY-KEY-V2-` + 16 groups of 4 hex characters + 1 checksum group.
-//! The `2` is the version of the format (`p1:`/`r1:`, X25519 alone, are no longer read): a
-//! future change of algorithm takes a new number.
+//! Formats enregistrés : clé publique `p2:` + hex, clé verrouillée `r2:` + hex(clé encapsulée
+//! || texte chiffré).
+//! Format affiché : `CLEA-RECOVERY-KEY-V2-` + 16 groupes de 4 caractères hex + 1 groupe de
+//! contrôle. Le `2` est la version du format (`p1:`/`r1:`, X25519 seul, ne sont plus lus) :
+//! un futur changement d'algorithme prendra un nouveau numéro.
 //!
-//! The same code serves backup keys (`backup.rs`), with their own prefixes.
+//! Le même code sert aux clés de sauvegarde (`backup`), avec leurs propres préfixes.
 
 use hpke::{
     aead::AesGcm256, kdf::HkdfSha384, kem::MlKem1024P384, Deserializable, Kem as KemTrait, OpModeR,
@@ -30,39 +32,39 @@ use crate::{
 type Kem = MlKem1024P384;
 type Kdf = HkdfSha384;
 
-/// Version of the formats below, written in every prefix.
+/// Version des formats ci-dessous, écrite dans chaque préfixe.
 pub(crate) const VERSION: u8 = 2;
 const INFO: &[u8] = b"clea/recovery/v1";
 const PUBLIC_LETTER: char = 'p';
 const LOCKED_LETTER: char = 'r';
 const DISPLAY_PREFIX: &str = "CLEA-RECOVERY-KEY-";
-/// Added after the displayed prefix. Starts with a letter that is not hex.
+/// Ajouté après le préfixe affiché. Commence par une lettre qui n'est pas hexadécimale.
 const DISPLAY_VERSION: &str = "V2-";
 const CHECKSUM_DOMAIN: &[u8] = b"clea/recovery-checksum/v1\0";
 const CHECKSUM_HEX: usize = 4;
 
-/// Size of a public key, in bytes.
+/// Taille d'une clé publique, en octets.
 pub(crate) fn public_len() -> usize {
     <<Kem as KemTrait>::PublicKey as Serializable>::size()
 }
 
-// --- Private keys ---
+// --- Clés privées ---
 
-/// A private key (32 bytes), wiped from memory when dropped. The library key is only built
-/// for the time of one operation: it does not wipe its own copy of the seed.
+/// Une clé privée (32 octets), effacée de la mémoire à la fin. La clé de la bibliothèque n'est
+/// construite que le temps d'une opération : elle n'efface pas sa propre copie de la graine.
 pub(crate) struct Secret(Zeroizing<[u8; KEY_LEN]>);
 
 impl Secret {
-    /// Public key bytes matching this private key.
+    /// Clé publique qui correspond à cette clé privée.
     pub(crate) fn public(&self) -> Vec<u8> {
-        // Any 32 bytes make a valid private key (checked by a test)
+        // N'importe quels 32 octets font une clé privée valide (vérifié par un test)
         let private_key = <Kem as KemTrait>::PrivateKey::from_bytes(self.0.as_ref())
             .expect("32 bytes are a valid private key");
         Kem::sk_to_pk(&private_key).to_bytes().to_vec()
     }
 }
 
-/// New key pair: (public key bytes, private key).
+/// Nouvelle paire de clés : (octets de la clé publique, clé privée).
 pub(crate) fn new_pair() -> (Vec<u8>, Secret) {
     let (private_key, public_key) = Kem::gen_keypair();
     let mut bytes = Zeroizing::new([0u8; KEY_LEN]);
@@ -70,33 +72,33 @@ pub(crate) fn new_pair() -> (Vec<u8>, Secret) {
     (public_key.to_bytes().to_vec(), Secret(bytes))
 }
 
-// --- Stored forms (`p2:` + hex...) ---
+// --- Formes enregistrées (`p2:` + hex...) ---
 
-/// Stored form: letter + version + `:` + hex.
+/// Forme enregistrée : lettre + version + `:` + hex.
 pub(crate) fn to_text(letter: char, bytes: &[u8]) -> String {
     format!("{letter}{VERSION}:{}", to_hex(bytes))
 }
 
-/// Reads a stored form back (only the current version).
+/// Relit une forme enregistrée (version actuelle seulement).
 pub(crate) fn from_text(letter: char, text: &str) -> Option<Vec<u8>> {
     let hex = text.strip_prefix(&format!("{letter}{VERSION}:"))?;
     from_hex(hex)
 }
 
-/// Reads a stored public key and checks its length.
+/// Relit une clé publique enregistrée et vérifie sa longueur.
 pub(crate) fn public_from_text(letter: char, text: &str) -> Option<Vec<u8>> {
     from_text(letter, text).filter(|bytes| bytes.len() == public_len())
 }
 
-// --- Recovery key ---
+// --- Clé de secours ---
 
-/// A new recovery key pair: the public part goes to the database, the secret to the owner.
+/// Nouvelle paire de clés de secours : la partie publique va en base, le secret au propriétaire.
 pub struct NewRecoveryKey {
     pub public_key: String,
     pub secret_display: Zeroizing<String>,
 }
 
-/// A recovery secret typed back by the owner (wiped from memory when dropped).
+/// Un secret de secours retapé par le propriétaire (effacé de la mémoire à la fin).
 pub struct RecoverySecret(Secret);
 
 pub fn generate() -> NewRecoveryKey {
@@ -108,18 +110,18 @@ pub fn generate() -> NewRecoveryKey {
 }
 
 impl RecoverySecret {
-    /// Parses the displayed form. Tolerates upper/lower case, spaces and line breaks.
+    /// Lit la forme affichée. Accepte majuscules, minuscules, espaces et retours à la ligne.
     pub fn parse(input: &str) -> Result<Self, AppError> {
         parse_displayed(input, DISPLAY_PREFIX, CHECKSUM_DOMAIN, bad_secret).map(Self)
     }
 
-    /// Public key matching this secret, in the stored `p2:` form.
+    /// Clé publique qui correspond à ce secret, au format enregistré `p2:`.
     pub fn public_key(&self) -> String {
         to_text(PUBLIC_LETTER, &self.0.public())
     }
 }
 
-/// Locks an organization key for the recovery public key (bound to the organization id).
+/// Verrouille une clé d'organisation pour la clé publique de secours (liée à l'id de l'organisation).
 pub fn lock_for_recovery(public_key: &str, org_id: Uuid, key: &OrgKey) -> Result<String, AppError> {
     let bytes = public_from_text(PUBLIC_LETTER, public_key)
         .ok_or_else(|| internal("Clé publique de secours invalide"))?;
@@ -128,7 +130,7 @@ pub fn lock_for_recovery(public_key: &str, org_id: Uuid, key: &OrgKey) -> Result
     Ok(to_text(LOCKED_LETTER, &out))
 }
 
-/// Reopens an organization key with the recovery secret.
+/// Rouvre une clé d'organisation avec le secret de secours.
 pub fn unlock_with_recovery(
     secret: &RecoverySecret,
     org_id: Uuid,
@@ -147,14 +149,14 @@ pub fn unlock_with_recovery(
 
 // --- HPKE ---
 
-/// Why an HPKE box did not open: damaged data, or not the right private key / context.
+/// Pourquoi une boîte HPKE ne s'est pas ouverte : données abîmées, ou mauvaise clé privée ou mauvais contexte.
 pub(crate) enum OpenError {
     Format,
     Key,
 }
 
-/// HPKE single-shot encryption for a public key: returns encapsulated key || ciphertext.
-/// `info` separates uses (recovery, backups), `aad` binds the box to its owner (an id).
+/// Chiffrement HPKE en une fois pour une clé publique : renvoie clé encapsulée || texte chiffré.
+/// `info` sépare les usages (secours, sauvegardes), `aad` lie la boîte à son propriétaire (un id).
 pub(crate) fn seal(
     public_key: &[u8],
     info: &[u8],
@@ -175,7 +177,7 @@ pub(crate) fn seal(
     Ok(out)
 }
 
-/// Opens a box made by `seal` with the matching private key.
+/// Ouvre une boîte faite par `seal` avec la clé privée correspondante.
 pub(crate) fn open(
     secret: &Secret,
     info: &[u8],
@@ -202,10 +204,10 @@ pub(crate) fn open(
     .map_err(|_| OpenError::Key)
 }
 
-// --- Displayed form ---
+// --- Forme affichée ---
 
-/// Parses a displayed private key (`prefix` + `V2-` + hex groups + checksum group).
-/// Tolerates upper/lower case, spaces and line breaks. `bad` builds the error for the user.
+/// Lit une clé privée affichée (`prefix` + `V2-` + groupes hex + groupe de contrôle).
+/// Accepte majuscules, minuscules, espaces et retours à la ligne. `bad` construit l'erreur montrée.
 pub(crate) fn parse_displayed(
     input: &str,
     prefix: &str,
@@ -244,8 +246,8 @@ fn display(secret: &Secret) -> Zeroizing<String> {
     display_with(DISPLAY_PREFIX, CHECKSUM_DOMAIN, secret)
 }
 
-/// Displayed form of a private key: `prefix` + `V2-` + groups of 4 hex characters
-/// + checksum group.
+/// Forme affichée d'une clé privée : `prefix` + `V2-` + groupes de 4 caractères hex
+/// + groupe de contrôle.
 pub(crate) fn display_with(prefix: &str, domain: &[u8], secret: &Secret) -> Zeroizing<String> {
     let hex = Zeroizing::new(to_hex(secret.0.as_ref()));
     let mut out = Zeroizing::new(format!("{prefix}{DISPLAY_VERSION}"));
@@ -260,7 +262,7 @@ pub(crate) fn display_with(prefix: &str, domain: &[u8], secret: &Secret) -> Zero
     out
 }
 
-/// Short checksum to detect a badly copied key (not a security feature). Covers the version.
+/// Petite somme de contrôle pour repérer une clé mal recopiée (pas une protection). Couvre la version.
 fn checksum_of(domain: &[u8], secret: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(domain);
@@ -277,9 +279,9 @@ fn bad_secret(reason: &str) -> AppError {
 mod tests {
     use super::*;
 
-    // Made with hpke 0.15.2 (HKDF-SHA384): a library update must keep the same key format and keep
-    // opening organization keys already locked for a recovery key. The public key is long
-    // (1665 bytes): the test keeps its SHA-256.
+    // Fait avec hpke 0.15.2 (HKDF-SHA384) : une mise à jour de la bibliothèque doit garder le
+    // même format de clé et continuer d'ouvrir les clés d'organisation déjà verrouillées pour une
+    // clé de secours. La clé publique est longue (1665 octets) : le test garde son SHA-256.
     const REF_SHOWN: &str = "CLEA-RECOVERY-KEY-V2-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-f17f";
     const REF_PUBLIC_SHA256: &str =
         "3c46a05760088b7732ddb6d6dfb6235868dc8cb14f90663550247a0d7637b7a4";
@@ -363,7 +365,7 @@ mod tests {
     fn a_badly_copied_key_is_detected() {
         let new = generate();
         let s = new.secret_display.to_string();
-        // Change one character of the key part
+        // Change un caractère de la partie clé
         let pos = "CLEA-RECOVERY-KEY-V2-".len() + 1;
         let c = s.as_bytes()[pos] as char;
         let swapped = if c == '0' { '1' } else { '0' };
@@ -404,7 +406,7 @@ mod tests {
 
     #[test]
     fn private_keys_are_32_bytes_and_any_32_bytes_work() {
-        // The displayed form relies on it
+        // La forme affichée en dépend
         assert_eq!(
             <<Kem as KemTrait>::PrivateKey as Serializable>::size(),
             KEY_LEN
@@ -417,14 +419,14 @@ mod tests {
 
     #[test]
     fn old_formats_are_refused() {
-        // Version 1 (X25519 alone, before the post-quantum change): no longer read
+        // Version 1 (X25519 seul, avant le passage au post-quantique) : plus lue
         let v1 = "CLEA-RECOVERY-KEY-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-0909-7dea";
         assert!(RecoverySecret::parse(v1).is_err());
         let org = Uuid::new_v4();
         let secret = RecoverySecret::parse(REF_SHOWN).unwrap();
         assert!(unlock_with_recovery(&secret, org, "r1:00").is_err());
         assert!(lock_for_recovery("p1:00", org, &OrgKey::generate()).is_err());
-        // Version marker removed: the checksum covers it
+        // Marque de version retirée : la somme de contrôle la couvre
         let no_marker = REF_SHOWN.replace("KEY-V2-", "KEY-");
         assert!(RecoverySecret::parse(&no_marker).is_err());
     }

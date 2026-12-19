@@ -1,5 +1,5 @@
-// Home page typewriter. Setup and session redirects are done server side (routes/app.rs).
-// Screen readers get the static word from the .sr-only span: the animated text is aria-hidden.
+// Titre animé de la page d'accueil. Les redirections (setup, session) se font côté serveur (routes/app.rs).
+// Les lecteurs d'écran lisent le mot fixe du span .sr-only : le texte animé est aria-hidden.
 const WORDS = [
   'accessible',
   'universelle',

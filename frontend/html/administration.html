@@ -13,14 +13,14 @@
     .admin-section a { color: var(--brand-teal); text-decoration: underline; text-underline-offset: 2px; }
     .admin-section a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 
-    /* Security overview */
+    /* État de la sécurité */
     .overview { display: grid; gap: 0.9rem; margin: 0; }
     .overview div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 0.25rem 1rem; }
     .overview dt { color: var(--soft-fg); font-size: 0.875rem; }
     .overview dd { margin: 0; font-size: 0.925rem; line-height: 1.5; }
     @media (max-width: 560px) { .overview div { grid-template-columns: minmax(0, 1fr); } }
 
-    /* Settings form */
+    /* Formulaire des réglages */
     .settings { display: grid; gap: 1.25rem; }
     .settings fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 1.25rem; min-width: 0; }
     .settings label { font-size: 0.875rem; font-weight: 500; display: block; margin-bottom: 0.375rem; }
@@ -141,14 +141,9 @@
     </div>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
-    const byId = (id) => document.getElementById(id);
     let org = null;
-
-    function formatDate(iso) {
-      const d = new Date(iso);
-      return isNaN(d) ? iso : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-    }
 
     function plural(n, one, many) { return `${n} ${n > 1 ? many : one}`; }
 
@@ -165,7 +160,7 @@
       const res = await fetch('/api/organization').catch(() => null);
       byId('overview-section').setAttribute('aria-busy', 'false');
       if (!res || !res.ok) {
-        const d = res ? await res.json().catch(() => ({})) : {};
+        const d = res ? await readJson(res) : {};
         byId('ov-2fa').textContent = d.error || 'Impossible de charger les réglages.';
         return;
       }
@@ -177,7 +172,7 @@
         + (org.require_2fa ? ' Elle est obligatoire.' : ' Elle est facultative.');
       byId('ov-team').textContent = plural(total, 'compte actif.', 'comptes actifs.');
       byId('ov-recovery').textContent = org.recovery_created_at
-        ? `Créée le ${formatDate(org.recovery_created_at)}.`
+        ? `Créée le ${formatDay(org.recovery_created_at)}.`
         : 'Aucune.';
       if (org.can_edit) {
         const link = document.createElement('a');
@@ -223,11 +218,11 @@
       if (!b.enabled) { byId('ov-backups').textContent = 'Désactivées.'; return; }
       const last = b.backups[0];
       byId('ov-backups').textContent = last
-        ? `Dernière le ${formatDate(last.at)}.` + (b.problems.length ? ' Un problème a été détecté.' : '')
+        ? `Dernière le ${formatDay(last.at)}.` + (b.problems.length ? ' Un problème a été détecté.' : '')
         : 'Aucune pour le moment.';
     }
 
-    // Empty field: null (server value); otherwise a whole number, checked again by the server
+    // Champ vide : null (valeur du serveur) ; sinon un nombre entier, revérifié par le serveur
     function readHours(id, label) {
       const raw = byId(id).value.trim();
       if (raw === '') return { value: null };
@@ -273,7 +268,7 @@
       byId('settings-save').disabled = false;
       if (!res) { settingsMessage('Impossible de contacter le serveur.'); return; }
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         settingsMessage(d.error || 'Erreur.');
         return;
       }

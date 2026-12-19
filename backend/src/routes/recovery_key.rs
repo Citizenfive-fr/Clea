@@ -1,8 +1,8 @@
-//! Recovery key in Mon profil (owner only): status, check, replacement.
+//! Clé de secours dans Mon profil (propriétaire seulement) : état, vérification, remplacement.
 //!
-//! Replacing the key requires the current recovery key on top of the password: a stolen
-//! password alone must never be enough to get a recovery key. A lost key is recreated
-//! by the host with `clea new-recovery-key`, which needs the master key.
+//! Remplacer la clé demande la clé de secours actuelle en plus du mot de passe : un mot de passe
+//! volé ne doit jamais suffire pour obtenir une clé de secours. Une clé perdue est recréée par
+//! l'hébergeur avec `clea new-recovery-key`, qui demande la clé maîtresse.
 
 use axum::{extract::State, Json};
 use serde::Deserialize;
@@ -74,7 +74,7 @@ pub struct VerifyPayload {
 }
 
 /// POST /api/recovery-key/verify
-/// Says whether the key typed is the current one. Changes nothing.
+/// Dit si la clé tapée est la clé actuelle. Ne change rien.
 pub async fn verify(
     session: AuthSession,
     State(state): State<AppState>,
@@ -88,7 +88,7 @@ pub async fn verify(
     let valid = secret.public_key() == current_public_key(&state, session.org_id).await?;
     if valid {
         state.reauth_limiter.clear_failures(&limit_key);
-        // The owner holds the current key: the warning about a recreated key is no longer needed
+        // Le propriétaire a la clé actuelle : l'avertissement sur une clé recréée ne sert plus
         clear_notice(&state, session.org_id).await?;
     } else {
         state.reauth_limiter.record_failure(&limit_key);
@@ -103,7 +103,7 @@ pub struct ReplacePayload {
 }
 
 /// POST /api/recovery-key/replace
-/// Needs the password and the current recovery key. Returns the new key, shown once.
+/// Demande le mot de passe et la clé de secours actuelle. Renvoie la nouvelle clé, montrée une fois.
 pub async fn replace(
     session: AuthSession,
     State(state): State<AppState>,
@@ -164,7 +164,7 @@ pub async fn replace(
     .bind(recovery_notice)
     .execute(&mut *tx)
     .await?;
-    // Same transaction as the change: no replacement without its trace
+    // Même transaction que le changement : pas de remplacement sans sa trace
     crate::audit::log_in_tx(
         &mut tx,
         &org_key,
@@ -183,7 +183,7 @@ pub async fn replace(
 }
 
 /// POST /api/recovery-key/notice/dismiss
-/// The owner closes the warning (Mon profil box or notification).
+/// Le propriétaire ferme l'avertissement (encadré de Mon profil ou notification).
 pub async fn dismiss_notice(
     session: AuthSession,
     State(state): State<AppState>,

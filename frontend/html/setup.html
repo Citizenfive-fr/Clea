@@ -89,7 +89,7 @@
     }
     .setup-error.visible { display: block; }
 
-    /* Recovery key, shown once after the setup */
+    /* Clé de secours, montrée une fois après le setup */
     .field-label { display: block; font-size: 0.875rem; font-weight: 500; color: var(--fg); }
     .recovery-title {
       font-size: 1.25rem;
@@ -234,8 +234,9 @@
   </div>
   </div><!-- /.page -->
 
+  <script src="/js/common.js"></script>
   <script>
-    // Redirect if already configured
+    // Redirige si l'instance est déjà configurée
     fetch('/api/setup/status')
       .then(r => r.json())
       .then(data => { if (data.completed) window.location.href = '/'; })
@@ -277,7 +278,7 @@
         });
 
         if (res.status === 201) {
-          const data = await res.json().catch(() => ({}));
+          const data = await readJson(res);
           if (data.recovery_key) {
             showRecoveryKey(data.recovery_key);
           } else {
@@ -286,7 +287,7 @@
           return;
         }
 
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         showError(data.error || "Une erreur est survenue.");
       } catch {
         showError("Impossible de contacter le serveur.");
@@ -296,7 +297,7 @@
       }
     });
 
-    // Recovery key: shown once, the owner must confirm it is saved before leaving
+    // Clé de secours : montrée une fois, le propriétaire doit confirmer l'avoir notée avant de partir
     const recoveryStep = document.getElementById('recovery-step');
     const recoveryKey  = document.getElementById('recovery-key');
     const copyBtn      = document.getElementById('copy-btn');

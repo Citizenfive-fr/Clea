@@ -7,7 +7,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
-    /* Content column + "On this page" summary on the right (hidden on narrow screens) */
+    /* Colonne de contenu + sommaire « Sur cette page » à droite (caché sur écran étroit) */
     .profile { display: grid; grid-template-columns: minmax(0, 1fr) 11rem; gap: 3rem; align-items: start; }
     .profile__content { width: 100%; max-width: 58rem; margin-inline: auto; }
     .page-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.75rem; }
@@ -22,7 +22,7 @@
     }
     .block__title { font-size: 1.125rem; font-weight: 600; padding: 1.25rem 0 0.25rem; }
 
-    /* One setting per row: name and help on the left, the control on the right */
+    /* Un réglage par ligne : nom et aide à gauche, le contrôle à droite */
     .row {
       display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.75rem 2.5rem;
       align-items: center;
@@ -33,7 +33,7 @@
     .row__desc { margin-top: 0.375rem; font-size: 0.8125rem; line-height: 1.55; color: var(--soft-fg); max-width: 34ch; }
     .row__desc a { color: var(--brand-teal); text-decoration: underline; text-underline-offset: 2px; }
     .row__desc a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
-    /* Rows holding a tall form keep their label at the top */
+    /* Les lignes qui contiennent un grand formulaire gardent leur libellé en haut */
     .row--top { align-items: start; }
     .row__value { font-size: 0.95rem; font-weight: 500; overflow-wrap: anywhere; padding-top: 0.05rem; }
     .row__body form .btn--primary { margin-top: 0.5rem; }
@@ -107,7 +107,7 @@
     }
     .secret-hint { font-size: 0.75rem; color: var(--muted-fg); text-align: center; }
 
-    /* Recovery key section (owner only) */
+    /* Section clé de secours (propriétaire seulement) */
     [hidden] { display: none !important; }
     .recovery-text { font-size: 0.85rem; line-height: 1.55; color: var(--muted-fg); margin-bottom: 1rem; }
     .recovery-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
@@ -169,7 +169,7 @@
     <main class="main" id="main">
     <div class="profile">
       <div class="profile__content">
-        <!-- No app sidebar on this dense page: two links next to the title instead -->
+        <!-- Pas de barre latérale sur cette page dense : deux liens à côté du titre à la place -->
         <div class="page-head">
           <h1 class="page-title">Mon profil</h1>
           <nav class="page-head__links" aria-label="Retour">
@@ -263,12 +263,12 @@
                 </div>
               </div>
 
-              <!-- Setup panel (QR + confirm) -->
+              <!-- Panneau d'activation (QR code + confirmation) -->
               <div class="twofa-setup-panel" id="twofa-setup-panel" style="display:none">
                 <p style="font-size:0.9rem;font-weight:600;margin-bottom:0.5rem">Configurer l'application d'authentification</p>
                 <p style="font-size:0.8rem;color:var(--muted-fg);margin-bottom:0">Scanne ce QR code avec ton application d'authentification.</p>
                 <div class="qr-wrap">
-                  <img id="twofa-qr" src="" alt="QR Code" width="180" height="180">
+                  <img id="twofa-qr" src="" alt="QR code à scanner avec ton application d'authentification" width="180" height="180">
                   <div>
                     <p class="secret-hint" style="margin-bottom:0.375rem">Ou entre-le à la main :</p>
                     <div class="secret-code" id="twofa-secret"></div>
@@ -284,7 +284,7 @@
                 <button class="btn btn--ghost" style="width:100%;margin-top:0.75rem" data-action="cancelSetup">Annuler</button>
               </div>
 
-              <!-- Disable confirmation -->
+              <!-- Confirmation de la désactivation -->
               <div class="twofa-setup-panel" id="twofa-disable-panel" style="display:none">
                 <p style="font-size:0.9rem;font-weight:600;margin-bottom:0.75rem">Désactiver la 2FA</p>
                 <div class="field">
@@ -301,7 +301,7 @@
           </div>
         </section>
 
-        <!-- Recovery key (owner only) -->
+        <!-- Clé de secours (propriétaire seulement) -->
         <section class="block" id="recovery-section" hidden aria-labelledby="recovery-title">
           <h2 class="block__title" id="recovery-title">Clé de secours</h2>
 
@@ -340,7 +340,7 @@
                 <button type="button" class="btn btn--ghost" data-action="showReplaceForm">Remplacer ma clé</button>
               </div>
 
-              <!-- Check the key (changes nothing) -->
+              <!-- Vérifier la clé (ne change rien) -->
               <div class="twofa-setup-panel" id="verify-panel" hidden>
                 <h3 class="panel-title">Vérifier ma clé de secours</h3>
                 <p class="recovery-text">Colle ta clé pour vérifier que c'est bien la bonne. Rien n'est modifié.</p>
@@ -353,7 +353,7 @@
                 <button type="button" class="btn btn--ghost" style="width:100%;margin-top:0.5rem" data-action="cancelVerify">Fermer</button>
               </div>
 
-              <!-- Replace the key: needs the current key and the password -->
+              <!-- Remplacer la clé : demande la clé actuelle et le mot de passe -->
               <div class="twofa-setup-panel" id="replace-panel" hidden>
                 <h3 class="panel-title">Remplacer ma clé de secours</h3>
                 <p class="recovery-text">
@@ -372,7 +372,7 @@
                 <button type="button" class="btn btn--ghost" style="width:100%;margin-top:0.5rem" data-action="cancelReplace">Annuler</button>
               </div>
 
-              <!-- New key, shown once -->
+              <!-- Nouvelle clé, montrée une fois -->
               <div class="twofa-setup-panel" id="newkey-panel" hidden>
                 <h3 class="panel-title" id="newkey-title" tabindex="-1">Ta nouvelle clé de secours</h3>
                 <p class="recovery-text">
@@ -437,6 +437,7 @@
     </main>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
     async function logout() {
       await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
@@ -445,7 +446,7 @@
 
     let totpEnabled = false;
 
-    // Load user info
+    // Charge les infos de l'utilisateur
     fetch('/api/auth/me')
       .then(r => { if (!r.ok) window.location.href = '/login'; return r.json(); })
       .then(u => {
@@ -486,9 +487,9 @@
       document.getElementById('twofa-enable-btn').disabled = true;
       try {
         const res = await fetch('/api/auth/2fa/setup', { method: 'POST' });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Erreur');
+        if (!res.ok) throw new Error((await readJson(res)).error || 'Erreur');
         const data = await res.json();
-        document.getElementById('twofa-qr').src = 'data:image/png;base64,' + data.qr;
+        document.getElementById('twofa-qr').src = 'data:image/svg+xml,' + encodeURIComponent(data.qr);
         document.getElementById('twofa-secret').textContent = data.secret;
         document.getElementById('twofa-setup-panel').style.display = '';
         document.getElementById('twofa-confirm-code').focus();
@@ -525,7 +526,7 @@
           setTimeout(() => ok.classList.remove('visible'), 4000);
           return;
         }
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         errEl.textContent = data.error || 'Code incorrect.';
         errEl.classList.add('visible');
       } catch {
@@ -570,7 +571,7 @@
           setTimeout(() => ok.classList.remove('visible'), 4000);
           return;
         }
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         errEl.textContent = data.error || 'Erreur.';
         errEl.classList.add('visible');
       } catch {
@@ -585,12 +586,12 @@
       document.getElementById('disable-error').classList.remove('visible');
     }
 
-    // Allow Enter key in TOTP confirm input
+    // Touche Entrée acceptée dans le champ de confirmation du code 2FA
     document.getElementById('twofa-confirm-code').addEventListener('keydown', e => {
       if (e.key === 'Enter') confirmSetup();
     });
 
-    // Username form
+    // Formulaire du nom d'utilisateur
     document.getElementById('username-form').addEventListener('submit', async e => {
       e.preventDefault();
       const errEl = document.getElementById('username-error');
@@ -619,7 +620,7 @@
           setTimeout(() => okEl.classList.remove('visible'), 4000);
           return;
         }
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         errEl.textContent = data.error || 'Une erreur est survenue.';
         errEl.classList.add('visible');
       } catch {
@@ -630,7 +631,7 @@
       }
     });
 
-    // Password change form
+    // Formulaire de changement de mot de passe
     document.getElementById('pw-form').addEventListener('submit', async e => {
       e.preventDefault();
       const errEl = document.getElementById('pw-error');
@@ -668,7 +669,7 @@
           setTimeout(() => window.location.href = '/login', 2000);
           return;
         }
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         errEl.textContent = data.error || 'Une erreur est survenue.';
         errEl.classList.add('visible');
       } catch {
@@ -679,8 +680,7 @@
       }
     });
 
-    // ── Recovery key (owner only) ──
-    const byId = (id) => document.getElementById(id);
+    // ── Clé de secours (propriétaire seulement) ──
     let newKeyPending = false;
 
     function warnBeforeLeaving(e) {
@@ -704,12 +704,12 @@
         byId('recovery-date').textContent = data.created_at
           ? how + ' le ' + new Date(data.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
           : how + ', date inconnue';
-        // Recreated on the server and not yet acknowledged by the owner
+        // Recréée sur le serveur et pas encore vue par le propriétaire
         byId('recovery-host-hint').classList.toggle('visible', data.notice === true);
         byId('recovery-section').hidden = false;
         byId('toc-recovery').hidden = false;
         updateToc();
-        // Link from the notice on other pages: the section was hidden when the page loaded
+        // Lien depuis la notification des autres pages : la section était cachée au chargement
         if (window.location.hash === '#recovery-title') {
           byId('recovery-title').setAttribute('tabindex', '-1');
           byId('recovery-title').focus();
@@ -751,12 +751,12 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ recovery_key }),
         });
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         if (!res.ok) { showMsg('verify-error', data.error || 'Erreur.'); return; }
         byId('verify-key').value = '';
         if (data.valid) {
           showMsg('verify-success', "C'est bien ta clé de secours actuelle.");
-          hideNotice(); // the server cleared the warning too
+          hideNotice(); // le serveur a aussi effacé l'avertissement
         }
         else showMsg('verify-error', "Cette clé n'est pas ta clé de secours actuelle.");
       } catch {
@@ -791,10 +791,10 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ recovery_key, password }),
         });
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         if (!res.ok) { showMsg('replace-error', data.error || 'Erreur.'); return; }
         cancelReplace();
-        hideNotice(); // the server cleared the warning when the key was replaced
+        hideNotice(); // le serveur a effacé l'avertissement au remplacement de la clé
         byId('recovery-section').querySelector('.recovery-actions').hidden = true;
         byId('newkey').value = data.recovery_key;
         byId('newkey-saved').checked = false;
@@ -835,8 +835,8 @@
       byId('recovery-title').focus();
     }
 
-    // "On this page": mark the block taking the most room on screen. The last block may never
-    // fill the screen, so at the bottom of the page it wins.
+    // « Sur cette page » : marque le bloc qui prend le plus de place à l'écran. Le dernier bloc
+    // ne remplit parfois jamais l'écran : en bas de la page, c'est lui qui gagne.
     const tocLinks = [...document.querySelectorAll('.toc a')];
     function markToc(id) {
       tocLinks.forEach((a) => {
@@ -850,7 +850,7 @@
       const blocks = [...document.querySelectorAll('.block')].filter((b) => !b.hidden);
       if (!blocks.length) return;
       const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
-      // The block taking the most room on screen is the one being read
+      // Le bloc qui prend le plus de place à l'écran est celui qu'on lit
       let current = blocks[0];
       let best = -1;
       if (atBottom) current = blocks[blocks.length - 1];
@@ -869,14 +869,14 @@
     }, { passive: true });
     window.addEventListener('resize', updateToc);
     document.querySelectorAll('details').forEach((d) => d.addEventListener('toggle', updateToc));
-    // A click in the summary marks its block right away, even if it cannot scroll to the top
+    // Un clic dans le sommaire marque son bloc tout de suite, même s'il ne peut pas remonter en haut
     tocLinks.forEach((a) => a.addEventListener('click', () => {
       markToc(a.getAttribute('href').slice(1));
       tocLockUntil = Date.now() + 500;
     }));
     updateToc();
 
-    // Inline handlers are blocked by the CSP: one delegated listener instead
+    // La CSP bloque les gestionnaires en ligne : un seul écouteur délégué à la place
     const actions = {
       startSetup, showDisableForm, confirmSetup, cancelSetup, confirmDisable, cancelDisable, logout,
       showVerifyForm, cancelVerify, confirmVerify, showReplaceForm, cancelReplace, confirmReplace,

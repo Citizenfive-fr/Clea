@@ -1,7 +1,7 @@
-//! Single place for password hashing and verification (Argon2id).
+//! Seul endroit où les mots de passe sont hachés et vérifiés (Argon2id).
 //!
-//! Argon2 is CPU and memory heavy (about 19 MiB per hash), so it runs on the blocking
-//! thread pool, and a semaphore bounds how many run at once (see `AppState`).
+//! Argon2 demande beaucoup de calcul et de mémoire (environ 19 Mio par hachage) : il tourne sur
+//! les threads bloquants, et un sémaphore limite le nombre en parallèle (voir `AppState`).
 
 use argon2::{
     password_hash::PasswordHasher, Algorithm, Argon2, Params, PasswordHash, PasswordVerifier,
@@ -10,7 +10,7 @@ use argon2::{
 
 use crate::{error::AppError, state::AppState};
 
-// OWASP minimum for Argon2id: 19 MiB, 2 iterations, 1 lane
+// Minimum de l'OWASP pour Argon2id : 19 Mio, 2 itérations, 1 voie
 const MEMORY_KIB: u32 = 19456;
 const ITERATIONS: u32 = 2;
 const LANES: u32 = 1;
@@ -21,7 +21,7 @@ fn internal(e: impl ToString) -> AppError {
 
 pub fn hash_sync(password: &str) -> Result<String, AppError> {
     let params = Params::new(MEMORY_KIB, ITERATIONS, LANES, None).map_err(internal)?;
-    // The salt (16 bytes) is drawn by the library from the OS random source (getrandom)
+    // Le sel (16 octets) est tiré par la bibliothèque dans l'aléa du système (getrandom)
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password(password.as_bytes())
         .map(|h| h.to_string())
@@ -43,8 +43,8 @@ pub async fn hash(state: &AppState, password: String) -> Result<String, AppError
         .map_err(internal)?
 }
 
-/// Verifies a password. With `hash = None` (unknown user) it checks against a dummy hash,
-/// so the response time does not reveal whether an account exists. Always false in that case.
+/// Vérifie un mot de passe. Avec `hash = None` (utilisateur inconnu), vérifie contre un faux hash
+/// pour que la durée de réponse ne révèle pas si le compte existe. Toujours faux dans ce cas.
 pub async fn verify(
     state: &AppState,
     password: String,
@@ -63,7 +63,7 @@ pub async fn verify(
 mod tests {
     use super::*;
 
-    /// Hash made with argon2 0.5: a library update must keep reading existing passwords.
+    /// Hash fait avec argon2 0.5 : une mise à jour de la bibliothèque doit relire les mots de passe existants.
     const HASH_FROM_ARGON2_0_5: &str =
         "$argon2id$v=19$m=19456,t=2,p=1$75PPYKcCH/xGsm8hWm7qSA$+YDFy1pPJtJsWNtevr9O1CC0P3f1ZMwLaj5TBAP6sME";
 

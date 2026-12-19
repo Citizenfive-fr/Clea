@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # cosign-installer v4 needs envsubst (gettext-base), missing from the runner image
+      # cosign-installer v4 a besoin d'envsubst (gettext-base), absent de l'image du runner
       - name: Install envsubst
         run: |
           command -v envsubst >/dev/null && exit 0
@@ -60,8 +60,8 @@ jobs:
           PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           docker push "${IMAGE}:${FULL}"
-          # Sign the exact image that was pushed (its digest), not a tag that could move.
-          # The digest is read from the registry itself: the local engine may report another one.
+          # Signe l'image exacte qui a été poussée (son empreinte), pas un tag qui pourrait bouger.
+          # L'empreinte est lue sur le registre lui-même : le moteur local peut en annoncer une autre.
           DIGEST=$(docker manifest inspect --verbose "${IMAGE}:${FULL}" | jq -r '.Descriptor.digest')
           case "$DIGEST" in sha256:*) ;; *) echo "Image digest not found in the registry"; exit 1 ;; esac
           echo "ref=${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
@@ -77,11 +77,11 @@ jobs:
           COSIGN_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
           REF: ${{ steps.push.outputs.ref }}
-        # Classic signature format (".sig" tag), as before the move to GitHub: the command
-        # given in the wiki (cosign verify --key cosign.pub) does not change
+        # Format de signature classique (tag « .sig »), comme avant le passage à GitHub : la commande
+        # donnée dans le wiki (cosign verify --key cosign.pub) ne change pas
         run: cosign sign --yes --new-bundle-format=false --use-signing-config=false --key env://COSIGN_KEY "$REF"
 
-      # Check the signature like a user would, so a bad signature fails the release
+      # Vérifie la signature comme le ferait un utilisateur : une mauvaise signature fait échouer la release
       - name: Verify signature
         env:
           REF: ${{ steps.push.outputs.ref }}
@@ -197,7 +197,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.full }}
         run: |
-          # Tauri runs "<runner> build ...": this wrapper turns it into "cargo auditable build ..."
+          # Tauri lance « <runner> build ... » : ce script en fait « cargo auditable build ... »
           RUNNER="$RUNNER_TEMP/cargo-auditable-runner"
           printf '#!/bin/sh\nexec cargo auditable "$@"\n' > "$RUNNER"
           chmod +x "$RUNNER"

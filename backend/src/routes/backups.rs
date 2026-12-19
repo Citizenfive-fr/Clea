@@ -1,8 +1,8 @@
-//! Sauvegardes page.
+//! Page Sauvegardes.
 //!
-//! Owner: creates or replaces the backup key, sets frequency and retention, downloads files.
-//! Admin: sees the state and can start a backup. Member: nothing.
-//! Restoring is only possible from the command line (`clea restore`), on purpose.
+//! Propriétaire : crée ou remplace la clé de sauvegarde, règle fréquence et conservation,
+//! télécharge les fichiers. Admin : voit l'état et peut lancer une sauvegarde. Membre : rien.
+//! La restauration ne se fait qu'en ligne de commande (`clea restore`), exprès.
 
 use axum::{
     extract::{Path, State},
@@ -53,7 +53,7 @@ fn backup_dir(state: &AppState) -> Result<&std::path::Path, AppError> {
     })
 }
 
-/// The backups belong to the organization that created the backup key.
+/// Les sauvegardes appartiennent à l'organisation qui a créé la clé de sauvegarde.
 async fn check_organization(state: &AppState, session: &AuthSession) -> Result<(), AppError> {
     let org: Option<Uuid> =
         sqlx::query_scalar("SELECT organization_id FROM backup_settings WHERE id = 1")
@@ -65,7 +65,7 @@ async fn check_organization(state: &AppState, session: &AuthSession) -> Result<(
     }
 }
 
-/// Logs the detail on the server and gives a plain message to the user.
+/// Écrit le détail dans les logs du serveur et donne un message simple à l'utilisateur.
 fn failed(what: &str, detail: String) -> AppError {
     tracing::error!("{what} : {detail}");
     AppError::Conflict(format!(
@@ -125,7 +125,7 @@ pub struct KeyPayload {
 }
 
 /// POST /api/backups/key
-/// Creates (or replaces) the backup key. Needs the password. The key is shown once.
+/// Crée (ou remplace) la clé de sauvegarde. Demande le mot de passe. La clé est montrée une fois.
 pub async fn create_key(
     session: AuthSession,
     State(state): State<AppState>,
@@ -172,7 +172,7 @@ pub async fn create_key(
     )
     .await
     .map_err(|e| failed("Enregistrement des réglages impossible", e))?;
-    // Same transaction as the change: no new key without its trace
+    // Même transaction que le changement : pas de nouvelle clé sans sa trace
     crate::audit::log_in_tx(
         &mut tx,
         &crate::keys::org_key(&state, session.org_id).await?,
@@ -198,8 +198,8 @@ pub struct VerifyKeyPayload {
 }
 
 /// POST /api/backups/key/verify
-/// Says whether the key typed is the current backup key, an older one still needed by some
-/// backups, or neither. Changes nothing.
+/// Dit si la clé tapée est la clé de sauvegarde actuelle, une ancienne encore utile à des
+/// sauvegardes, ou ni l'une ni l'autre. Ne change rien.
 pub async fn verify_key(
     session: AuthSession,
     State(state): State<AppState>,
@@ -295,7 +295,7 @@ pub async fn update_settings(
 }
 
 /// POST /api/backups/run
-/// Makes a backup now, then deletes the expired ones.
+/// Fait une sauvegarde maintenant, puis supprime celles qui ont expiré.
 pub async fn run(
     session: AuthSession,
     State(state): State<AppState>,
@@ -312,7 +312,7 @@ pub async fn run(
         ));
     }
 
-    // At most one manual backup per minute
+    // Au plus une sauvegarde manuelle par minute
     let recent = loaded
         .settings
         .last_backup_at
@@ -342,8 +342,8 @@ pub async fn run(
 }
 
 /// GET /api/backups/files/{name}
-/// Downloads a backup or its fingerprint file (owner only). The backup stays encrypted:
-/// reading it needs the backup key, which is never on the server.
+/// Télécharge une sauvegarde ou son fichier d'empreinte (propriétaire seulement). La sauvegarde
+/// reste chiffrée : pour la lire, il faut la clé de sauvegarde, qui n'est jamais sur le serveur.
 pub async fn download(
     session: AuthSession,
     State(state): State<AppState>,
@@ -353,7 +353,7 @@ pub async fn download(
     let dir = backup_dir(&state)?;
     check_organization(&state, &session).await?;
 
-    // Only an existing backup, or its fingerprint: never another file of the folder
+    // Seulement une sauvegarde existante, ou son empreinte : jamais un autre fichier du dossier
     let backup_name = name.strip_suffix(".sha512").unwrap_or(&name);
     let exists = backup::is_backup_file_name(backup_name)
         && backup::list(dir)

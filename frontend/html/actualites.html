@@ -7,7 +7,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
-    /* Two columns: the news trail, and a side column with filters and resources */
+    /* Deux colonnes : le fil des actualités, et une colonne avec les filtres et les ressources */
     .news-layout {
       display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1rem 3.5rem;
       grid-template-areas: "intro intro" "trail side";
@@ -44,8 +44,8 @@
     .resources a:hover span { text-decoration: underline; text-underline-offset: 0.2em; }
     .resources a:focus-visible { outline: 2px solid var(--brand-cyan); outline-offset: 3px; border-radius: 0.25rem; }
 
-    /* The news trail: one aurora thread, a dot per article, grouped by period */
-    /* --rail-x: centre of the thread. Markers are centred on it with translate(-50%) */
+    /* Le fil des actualités : un fil d'aurore, un point par article, groupés par période */
+    /* --rail-x : centre du fil. Les repères sont centrés dessus avec translate(-50%) */
     .trail { --rail-x: 0.5rem; --gutter: 2rem; position: relative; padding-left: var(--gutter); }
     .trail::before {
       content: ''; position: absolute; left: calc(var(--rail-x) - 1px); top: 0.5rem; bottom: 0.5rem; width: 2px; border-radius: 2px;
@@ -75,7 +75,7 @@
     .entry__foot { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.4rem; }
     .entry__by { font-size: 0.75rem; color: var(--soft-fg); }
 
-    /* "Keep" = leave a fox track on the article */
+    /* « Garder » = laisser une trace de renard sur l'article */
     .track-btn {
       display: inline-flex; align-items: center; gap: 0.35rem;
       padding: 0.15rem 0.5rem 0.15rem 0.35rem; border-radius: 999px; border: 1px solid transparent;
@@ -117,7 +117,7 @@
             <p class="page-intro__desc">Les dernières publications de la CNIL et de l'EDPB. Garde un article pour y laisser ta trace : toute l'équipe la voit.</p>
           </header>
 
-          <!-- Filters first in reading order: they change the list below -->
+          <!-- Les filtres d'abord dans l'ordre de lecture : ils changent la liste en dessous -->
           <aside class="news-side" aria-label="Filtres et ressources">
             <div class="filter-group">
               <span class="label" id="view-label">Affichage</span>
@@ -175,6 +175,7 @@
     </div>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
     fetch('/api/auth/me')
       .then(r => { if (!r.ok) { window.location.href = '/login'; return null; } return r.json(); })
@@ -186,15 +187,6 @@
     let viewMode = 'feed';
     const favoritesByLink = new Map();
     const list = document.getElementById('news-list');
-
-    // Construit un élément : les attributs passent par setAttribute et le texte par des nœuds
-    // texte, donc une donnée de l'API ne peut jamais devenir du HTML
-    function el(tag, attrs = {}, ...children) {
-      const node = document.createElement(tag);
-      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-      node.append(...children.filter(c => c !== null && c !== ''));
-      return node;
-    }
 
     // Seuls les liens https sont mis dans un href (le serveur filtre déjà, on revérifie ici)
     function safeHref(link) {
@@ -227,7 +219,7 @@
       return svg;
     }
 
-    // Short status for screen readers, instead of reading the whole list again
+    // Statut court pour les lecteurs d'écran, au lieu de relire toute la liste
     const status = document.getElementById('news-status');
 
     function setMessage(text) {
@@ -279,8 +271,8 @@
 
       request.then(async r => {
         if (!r.ok) {
-          // Show the reason given by the server (rights, limit reached, invalid link...)
-          const d = await r.json().catch(() => ({}));
+          // Affiche la raison donnée par le serveur (droits, limite atteinte, lien invalide...)
+          const d = await readJson(r);
           alert(d.error || (isFav ? 'Impossible de retirer cette trace.' : 'Impossible de garder cet article.'));
           return;
         }
@@ -316,7 +308,7 @@
       });
     }
 
-    // Groups articles by how recent they are
+    // Groupe les articles selon leur ancienneté
     function periodOf(dateStr) {
       const d = dateStr ? new Date(dateStr) : null;
       if (!d || isNaN(d)) return 'Sans date';
@@ -329,15 +321,9 @@
       return 'Plus ancien';
     }
 
-    function formatDate(str) {
-      const d = new Date(str);
-      if (isNaN(d)) return str;
-      return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-    }
-
     function entryNode(item, isFavoritesView) {
       const dateStr = isFavoritesView ? item.added_at : item.pub_date;
-      const date = dateStr ? formatDate(dateStr) : '';
+      const date = dateStr ? formatDay(dateStr) : '';
       const kept = isFavoritesView || favoritesByLink.has(item.link);
       const title = String(item.title ?? '');
       const href = safeHref(item.link);

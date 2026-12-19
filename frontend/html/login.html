@@ -102,7 +102,7 @@
   <div class="login-wrap">
     <div class="card login-card">
 
-      <!-- Step 1: credentials -->
+      <!-- Étape 1 : identifiants -->
       <div id="step-credentials">
         <div class="login-logo">Cléa</div>
         <p class="login-subtitle">Connecte-toi à ton espace.</p>
@@ -123,7 +123,7 @@
         </form>
       </div>
 
-      <!-- Step 2: TOTP code -->
+      <!-- Étape 2 : code 2FA -->
       <div id="step-totp" style="display:none">
         <div class="login-logo">Cléa</div>
         <p class="login-subtitle">Vérification en deux étapes.</p>
@@ -144,6 +144,7 @@
   </div>
   </div><!-- /.page -->
 
+  <script src="/js/common.js"></script>
   <script>
     let pendingToken = null;
 
@@ -192,7 +193,7 @@
           window.location.href = '/';
           return;
         }
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         showLoginError(data.error || "Une erreur est survenue.");
       } catch {
         showLoginError("Impossible de contacter le serveur.");
@@ -222,7 +223,7 @@
           window.location.href = '/';
           return;
         }
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         showTotpError(data.error || "Code incorrect.");
       } catch {
         showTotpError("Impossible de contacter le serveur.");
@@ -232,7 +233,7 @@
       }
     });
 
-    // Allow Enter key in TOTP input
+    // Touche Entrée acceptée dans le champ du code 2FA
     document.getElementById('totp-code').addEventListener('keydown', e => {
       if (e.key === 'Enter') document.getElementById('totp-submit').click();
     });

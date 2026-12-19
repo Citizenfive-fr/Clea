@@ -1,8 +1,8 @@
-// Owner notice when the recovery key was recreated by the person who manages the server
-// (clea recover or clea new-recovery-key). Shown on every page the owner can visit, top right.
-// The server answers 401/403 to anyone who is not the owner: then nothing is shown.
-// It stays until the owner closes it (here or in Mon profil), checks the key or replaces it:
-// the server keeps that state, so it is the same on every page and every device.
+// Notification du propriétaire quand la clé de secours a été recréée par la personne qui gère le
+// serveur (clea recover ou clea new-recovery-key). Affichée en haut à droite sur toutes les pages
+// du propriétaire. Le serveur répond 401/403 à tout autre que lui : alors rien ne s'affiche.
+// Elle reste jusqu'à ce que le propriétaire la ferme (ici ou dans Mon profil), vérifie la clé ou
+// la remplace : le serveur garde cet état, il est donc le même sur toutes les pages et tous les appareils.
 (function () {
   'use strict';
 
@@ -10,7 +10,7 @@
     const box = document.createElement('div');
     box.className = 'notice-toast glass glow-border';
 
-    // Small label with a key icon, like the dashboard cards (mockup__card-label)
+    // Petite étiquette avec une icône de clé, comme les cartes du tableau de bord (mockup__card-label)
     const label = document.createElement('p');
     label.className = 'notice-toast__label';
     const NS = 'http://www.w3.org/2000/svg';
@@ -46,7 +46,7 @@
     function hide() {
       box.remove();
       document.removeEventListener('keydown', onKey);
-      // Also hides the box in Mon profil if this page is Mon profil
+      // Cache aussi l'encadré de Mon profil si cette page est Mon profil
       document.getElementById('recovery-host-hint')?.classList.remove('visible');
       fetch('/api/recovery-key/notice/dismiss', { method: 'POST' }).catch(() => {});
     }

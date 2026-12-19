@@ -13,15 +13,15 @@ use crate::{
     state::AppState,
 };
 
-/// Reads a page from frontend/html, adds a fresh nonce to its inline <script> and <style>
-/// tags and sets a strict Content-Security-Policy that only accepts that nonce.
-/// `private` pages (behind a session) are never cached.
+/// Lit une page de frontend/html, ajoute un nonce neuf à ses balises <script> et <style> et pose
+/// une Content-Security-Policy stricte qui n'accepte que ce nonce.
+/// Les pages `private` (derrière une session) ne sont jamais mises en cache.
 pub async fn html_page(file: &str, private: bool) -> Response {
     render_page(file, private, &[]).await
 }
 
-/// Same as `html_page`, plus `{{KEY}}` placeholders replaced by fixed server-side values
-/// (never user input: they are not escaped).
+/// Comme `html_page`, avec en plus les `{{CLÉ}}` remplacées par des valeurs fixes du serveur
+/// (jamais une saisie : elles ne sont pas échappées).
 async fn render_page(file: &str, private: bool, vars: &[(&str, &str)]) -> Response {
     let mut html = match tokio::fs::read_to_string(format!("../frontend/html/{file}")).await {
         Ok(html) => html,
@@ -46,7 +46,7 @@ async fn render_page(file: &str, private: bool, vars: &[(&str, &str)]) -> Respon
         .replace("<style", &format!("<style nonce=\"{nonce}\""))
         .replace("{{CLEA_VERSION}}", env!("CARGO_PKG_VERSION"));
 
-    // style-src-attr keeps inline style="..." attributes working: they cannot run code.
+    // style-src-attr garde les attributs style="..." en ligne : ils ne peuvent pas lancer de code.
     // Trusted Types : le navigateur refuse innerHTML, eval et consorts, et aucune politique
     // ne peut être créée pour les réautoriser. Les pages construisent leur contenu avec
     // createElement/textContent. Un navigateur qui ne connaît pas ces règles les ignore.
@@ -78,8 +78,8 @@ async fn render_page(file: &str, private: bool, vars: &[(&str, &str)]) -> Respon
     res
 }
 
-/// `{{SIDEBAR:/path}}` in a page is replaced by partials/sidebar.html, with the link
-/// to `/path` marked as the current page.
+/// `{{SIDEBAR:/chemin}}` dans une page est remplacé par partials/sidebar.html, avec le lien
+/// vers `/chemin` marqué comme page actuelle.
 const SIDEBAR_MARKER: &str = "{{SIDEBAR:";
 
 async fn include_sidebar(html: &str) -> Option<String> {
@@ -107,8 +107,8 @@ async fn include_sidebar(html: &str) -> Option<String> {
 
 const PROFILE_LINK: &str = r#"<a href="/profile"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Mon profil</a>"#;
 
-/// Only in the desktop app (its user agent contains `CleaDesktop`): the app catches this
-/// link and opens its "change server" window. In a browser the link would do nothing.
+/// Seulement dans l'app de bureau (son user agent contient `CleaDesktop`) : l'app intercepte ce
+/// lien et ouvre sa fenêtre « changer de serveur ». Dans un navigateur, le lien ne ferait rien.
 const CHANGE_SERVER_LINK: &str = r#"<a href="clea-app:changer-serveur"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h18"/><path d="m17 20 4-4-4-4"/><path d="M21 16H3"/></svg>Changer de serveur</a>"#;
 
 fn is_desktop_app(headers: &HeaderMap) -> bool {
@@ -118,7 +118,7 @@ fn is_desktop_app(headers: &HeaderMap) -> bool {
         .is_some_and(|ua| ua.contains("CleaDesktop"))
 }
 
-/// Whether the first-launch setup is done (true on a database error, so /setup stays closed).
+/// Dit si le setup du premier lancement est fait (vrai en cas d'erreur de base, pour que /setup reste fermé).
 pub async fn setup_done(state: &AppState) -> bool {
     sqlx::query_scalar::<_, bool>("SELECT completed FROM setup_state WHERE id = 1")
         .fetch_one(&state.db)
@@ -126,8 +126,8 @@ pub async fn setup_done(state: &AppState) -> bool {
         .unwrap_or(true)
 }
 
-/// Entry page of the instance: first launch goes to /setup. The main button leads to /app
-/// for a signed-in user, to /login otherwise.
+/// Page d'accueil de l'instance : le premier lancement va sur /setup. Le bouton principal mène
+/// à /app si on est connecté, à /login sinon.
 pub async fn index_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     if !setup_done(&state).await {
         return Redirect::to("/setup").into_response();
@@ -155,7 +155,7 @@ pub async fn index_page(State(state): State<AppState>, headers: HeaderMap) -> Re
         ("{{CTA_LABEL}}", cta_label),
         ("{{HOME_NAV}}", nav.as_str()),
     ];
-    // The page depends on the session and the app: never cache it
+    // La page dépend de la session et de l'app : jamais en cache
     render_page("index.html", true, &replacements).await
 }
 
@@ -254,7 +254,7 @@ fn owner_hidden(role: &str) -> &'static str {
     }
 }
 
-/// Pages for owners and admins only: a member is sent back to the dashboard.
+/// Pages réservées aux propriétaires et aux admins : un membre est renvoyé au tableau de bord.
 async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Response {
     match get_user(state, headers).await {
         None => Redirect::to("/login").into_response(),
@@ -288,7 +288,7 @@ async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
     if needs_2fa && file != "profile.html" {
         return Redirect::to(PROFILE_FOR_2FA).into_response();
     }
-    // Members cannot manage the team: its sidebar link stays hidden for them
+    // Les membres ne gèrent pas l'équipe : le lien de la barre latérale reste caché pour eux
     let team_hidden = if role == "member" { " hidden" } else { "" };
     let notice = if role == "owner" {
         RECOVERY_NOTICE_TAG

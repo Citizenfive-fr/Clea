@@ -36,17 +36,17 @@ pub struct AddFavorite {
     pub title: String,
 }
 
-// Adding a source here is enough: favorites validation, cache and fetching all follow this list
+// Ajouter une source ici suffit : validation des favoris, cache et récupération suivent cette liste
 const FEEDS: &[(&str, &str)] = &[
     ("CNIL", "https://www.cnil.fr/fr/rss.xml"),
     ("EDPB", "https://www.edpb.europa.eu/feed/news_en"),
 ];
 
-/// A feed is refreshed at most once per TTL, whatever the number of users
+/// Un flux est rafraîchi au plus une fois par TTL, quel que soit le nombre d'utilisateurs
 const CACHE_TTL: Duration = Duration::from_secs(600);
-/// Maximum size of a feed answer
+/// Taille maximale de la réponse d'un flux
 const MAX_FEED_BYTES: usize = 2 * 1024 * 1024;
-/// Items kept per feed in the cache (the answer is cut to 10 or 25 afterwards)
+/// Articles gardés par flux dans le cache (la réponse est ensuite coupée à 10 ou 25)
 const FETCH_LIMIT: usize = 25;
 const MAX_LINK_LEN: usize = 2048;
 const MAX_TITLE_CHARS: usize = 500;
@@ -56,35 +56,6 @@ const MAX_FAVORITES_PER_ORG: i64 = 500;
 fn is_safe_link(link: &str) -> bool {
     link.len() <= MAX_LINK_LEN
         && reqwest::Url::parse(link).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_safe_link;
-
-    #[test]
-    fn rss_dates_are_read() {
-        use time::format_description::well_known::Rfc2822;
-        for d in [
-            "Mon, 14 Dec 2026 10:00:00 +0100",
-            "Mon, 14 Dec 2026 10:00:00 GMT",
-            "14 Dec 2026 10:00:00 +0000",
-            "Mon, 14 Dec 2026 10:00 +0100",
-        ] {
-            assert!(time::OffsetDateTime::parse(d, &Rfc2822).is_ok(), "{d}");
-        }
-    }
-
-    #[test]
-    fn safe_link_accepts_only_https() {
-        assert!(is_safe_link("https://www.cnil.fr/fr/actualite"));
-        assert!(!is_safe_link("javascript:alert(1)"));
-        assert!(!is_safe_link("JavaScript:alert(1)"));
-        assert!(!is_safe_link("data:text/html,<script>alert(1)</script>"));
-        assert!(!is_safe_link("http://www.cnil.fr/"));
-        assert!(!is_safe_link(""));
-        assert!(!is_safe_link(&format!("https://a.fr/{}", "x".repeat(2048))));
-    }
 }
 
 const LABEL_RULES: &[(&str, &[&str])] = &[
@@ -137,7 +108,7 @@ pub async fn feeds(
         .copied()
         .collect();
 
-    // Sources whose cache is missing or too old are fetched in parallel
+    // Les sources sans cache ou au cache trop vieux sont récupérées en parallèle
     let to_refresh: Vec<(&str, &str)> = {
         let cache = state.news_cache.lock().unwrap_or_else(|p| p.into_inner());
         selected
@@ -173,7 +144,7 @@ pub async fn feeds(
         }
     }
 
-    // A feed that failed to refresh still serves its previous (stale) items, if any
+    // Un flux qui n'a pas pu être rafraîchi sert encore ses anciens articles, s'il en a
     let mut items: Vec<NewsItem> = {
         let cache = state.news_cache.lock().unwrap_or_else(|p| p.into_inner());
         selected
@@ -383,7 +354,7 @@ async fn fetch_feed(
         .and_then(|r| r.error_for_status())
         .map_err(|_| ())?;
 
-    // Read by chunks so an oversized answer is dropped instead of filling the memory
+    // Lu par morceaux : une réponse trop grosse est abandonnée au lieu de remplir la mémoire
     let mut bytes: Vec<u8> = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| ())? {
         if bytes.len() + chunk.len() > MAX_FEED_BYTES {
@@ -413,4 +384,33 @@ async fn fetch_feed(
             }
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_safe_link;
+
+    #[test]
+    fn rss_dates_are_read() {
+        use time::format_description::well_known::Rfc2822;
+        for d in [
+            "Mon, 14 Dec 2026 10:00:00 +0100",
+            "Mon, 14 Dec 2026 10:00:00 GMT",
+            "14 Dec 2026 10:00:00 +0000",
+            "Mon, 14 Dec 2026 10:00 +0100",
+        ] {
+            assert!(time::OffsetDateTime::parse(d, &Rfc2822).is_ok(), "{d}");
+        }
+    }
+
+    #[test]
+    fn safe_link_accepts_only_https() {
+        assert!(is_safe_link("https://www.cnil.fr/fr/actualite"));
+        assert!(!is_safe_link("javascript:alert(1)"));
+        assert!(!is_safe_link("JavaScript:alert(1)"));
+        assert!(!is_safe_link("data:text/html,<script>alert(1)</script>"));
+        assert!(!is_safe_link("http://www.cnil.fr/"));
+        assert!(!is_safe_link(""));
+        assert!(!is_safe_link(&format!("https://a.fr/{}", "x".repeat(2048))));
+    }
 }

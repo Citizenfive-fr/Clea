@@ -143,8 +143,8 @@
     </div>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
-    const byId = (id) => document.getElementById(id);
     let oldest = null; // numéro de l'entrée la plus ancienne affichée
     let shown = 0;
 
@@ -238,7 +238,7 @@
       byId('journal-section').setAttribute('aria-busy', 'false');
       if (!res || !res.ok) { byId('journal-status').textContent = 'Impossible de charger le journal.'; return; }
       if (res.status === 400) {
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         byId('journal-count').textContent = d.error || 'Filtre invalide.';
         return;
       }
@@ -311,7 +311,7 @@
       byId('ack-password').value = '';
       if (!res) { byId('ack-error').textContent = 'Impossible de contacter le serveur.'; return; }
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         byId('ack-error').textContent = d.error || 'Erreur.';
         byId('ack-password').focus();
         return;

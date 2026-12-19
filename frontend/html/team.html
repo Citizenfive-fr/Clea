@@ -150,6 +150,7 @@
     </div>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
     let currentUser = null;
 
@@ -157,7 +158,7 @@
       .then(r => { if (!r.ok) window.location.href = '/login'; return r.json(); })
       .then(user => {
         currentUser = user;
-        // Only the owner can invite admins (enforced server side too)
+        // Seul le propriétaire peut inviter des admins (vérifié aussi côté serveur)
         if (user.role !== 'owner') {
           const adminOption = document.querySelector('#invite-role option[value="admin"]');
           if (adminOption) adminOption.remove();
@@ -166,15 +167,6 @@
         loadUsers();
       })
       .catch(() => window.location.href = '/login');
-
-    // Construit un élément : les attributs passent par setAttribute et le texte par des nœuds
-    // texte, donc une donnée de l'API ne peut jamais devenir du HTML
-    function el(tag, attrs = {}, ...children) {
-      const node = document.createElement(tag);
-      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-      node.append(...children.filter(c => c !== null));
-      return node;
-    }
 
     const ROLES = { owner: 'Propriétaire', admin: 'Admin', member: 'Membre' };
 
@@ -233,7 +225,7 @@
       if (res.ok) {
         loadUsers();
       } else {
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         alert(d.error || 'Erreur.');
       }
     }
@@ -244,7 +236,7 @@
       if (res.ok) {
         loadUsers();
       } else {
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         alert(d.error || 'Erreur.');
       }
     }
@@ -269,7 +261,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, email, role }),
         });
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         if (!res.ok) {
           errEl.textContent = data.error || 'Erreur.';
           errEl.classList.add('visible');
@@ -295,7 +287,7 @@
       });
     });
 
-    // Inline handlers are blocked by the CSP: one delegated listener instead
+    // La CSP bloque les gestionnaires en ligne : un seul écouteur délégué à la place
     document.addEventListener('click', (e) => {
       const el = e.target.closest('[data-action]');
       if (!el) return;

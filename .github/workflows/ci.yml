@@ -9,6 +9,27 @@ permissions:
   contents: read
 
 jobs:
+  # Format, clippy (aucun avertissement accepté) et tests du serveur. Pas besoin de base de données
+  backend-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --check
+        working-directory: backend
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+        working-directory: backend
+      - name: Tests
+        run: cargo test --locked
+        working-directory: backend
+
   # Vérifie aussi que le serveur compile : l'image lance `cargo build --release --locked`
   docker-build:
     runs-on: ubuntu-latest

@@ -19,6 +19,7 @@ mod validation;
 
 use sqlx::postgres::PgPoolOptions;
 use std::net::SocketAddr;
+use tracing_subscriber::{filter::Targets, prelude::*};
 
 #[tokio::main]
 async fn main() {
@@ -28,25 +29,27 @@ async fn main() {
         std::process::exit(2);
     });
 
-    // Without RUST_LOG, fmt::init() only shows errors: warnings would be invisible. Default to
-    // info for the server, warnings only for the console (its screen stays readable).
+    // Niveau des logs : RUST_LOG s'il est valide (ex. « debug » ou « clea=debug,sqlx=warn »),
+    // sinon info pour le serveur et warn pour la console (son écran reste lisible).
     let default_level = if matches!(command, cli::Command::Console) {
-        "warn"
+        tracing::Level::WARN
     } else {
-        "info"
+        tracing::Level::INFO
     };
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_level)),
-        )
+    let filter = std::env::var("RUST_LOG")
+        .ok()
+        .and_then(|v| v.parse::<Targets>().ok())
+        .unwrap_or_else(|| Targets::new().with_default(default_level));
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer())
+        .with(filter)
         .init();
     dotenvy::dotenv().ok();
     if let cli::Command::Help = command {
         println!("{}", cli::USAGE);
         return;
     }
-    // Needs neither the database nor the keys
+    // N'a besoin ni de la base ni des clés
     if let cli::Command::UpdateCheck = command {
         if let Err(e) = commands::update_check().await {
             eprintln!("{e}");
@@ -107,12 +110,12 @@ async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
     fields::encrypt_existing(&db, &config.master_key).await?;
     backup::seal_settings(&db, &config.master_key).await?;
     audit::chain_existing(&db, &config.master_key).await?;
-    // Kept until the server stops: tells the host commands that Cléa is running
+    // Gardé jusqu'à l'arrêt du serveur : dit aux commandes de l'hébergeur que Cléa tourne
     let _server_lock = commands::hold_server_lock(&db).await;
 
     tracing::info!("Base de données prête");
 
-    // Background task: clean expired sessions and old audit entries every hour
+    // Tâche de fond : nettoie les sessions expirées et les vieilles entrées d'audit toutes les heures
     let db_cleanup = db.clone();
     let master_key_cleanup = config.master_key.clone();
     tokio::spawn(async move {
@@ -142,7 +145,7 @@ async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
         }
     });
 
-    // Background task: scheduled backups and deletion of expired ones
+    // Tâche de fond : sauvegardes programmées et suppression de celles qui ont expiré
     if let Some(dir) = config.backup_dir.clone() {
         let db_backup = db.clone();
         let master_key = config.master_key.clone();
@@ -157,7 +160,7 @@ async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
 
     let state = state::AppState::new(db, config);
 
-    // Background task: purge expired rate-limit entries and pending 2FA tokens
+    // Tâche de fond : purge les entrées expirées des limiteurs et les jetons 2FA en attente
     let purge_state = state.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(600));
@@ -180,12 +183,13 @@ async fn serve(db: sqlx::PgPool, config: config::Config) -> Result<(), String> {
     let addr = SocketAddr::from(([0, 0, 0, 0], 8080));
     tracing::info!("Cléa écoute sur http://{}", addr);
 
-    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|e| format!("Impossible d'écouter sur {addr} : {e}"))?;
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .await
-    .unwrap();
-    Ok(())
+    .map_err(|e| format!("Arrêt du serveur sur erreur : {e}"))
 }

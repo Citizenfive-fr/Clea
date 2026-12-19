@@ -74,7 +74,7 @@ pub async fn create(
     if !["admin", "member"].contains(&payload.role.as_str()) {
         return Err(AppError::BadRequest("Rôle invalide".into()));
     }
-    // Least privilege: only the owner can create admins
+    // Moindre privilège : seul le propriétaire peut créer des admins
     if payload.role == "admin" && session.role != "owner" {
         return Err(AppError::Forbidden(
             "Seul le propriétaire peut inviter un admin".into(),
@@ -97,7 +97,7 @@ pub async fn create(
         ));
     }
 
-    // Check user doesn't already exist (in any organization: the email is the login)
+    // Vérifie que l'utilisateur n'existe pas déjà (dans toute organisation : l'email sert d'identifiant)
     if crate::routes::auth::find_user_by_email(&state, &email)
         .await?
         .is_some()

@@ -73,6 +73,7 @@
     </div>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const token  = params.get('token');
@@ -91,7 +92,7 @@
         .then(async r => {
           if (!r.ok) { showInvalid('Ce lien d\'invitation a déjà été utilisé ou a expiré.'); return; }
           // Durée réelle de conservation du journal, choisie par l'organisation
-          const d = await r.json().catch(() => ({}));
+          const d = await readJson(r);
           const months = Number(d.audit_retention_months);
           if (Number.isInteger(months) && months > 0) {
             document.getElementById('audit-months').textContent = `${months} mois`;
@@ -130,7 +131,7 @@
           window.location.href = '/login';
           return;
         }
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         errEl.textContent = data.error || 'Une erreur est survenue.';
         errEl.classList.add('visible');
       } catch {

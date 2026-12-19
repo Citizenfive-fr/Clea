@@ -39,8 +39,8 @@ pub fn build(state: AppState) -> Router {
         .route("/setup", get(routes::setup::page))
         .route("/login", get(routes::auth::login_page))
         .nest("/api", routes::api_router())
-        // Static assets use an allowlist: html/ must never be served directly,
-        // otherwise the session checks done in routes/app.rs could be bypassed
+        // Fichiers statiques en liste blanche : html/ ne doit jamais être servi tel quel, sinon
+        // on pourrait contourner les contrôles de session faits dans routes/app.rs
         .nest_service("/css", ServeDir::new("../frontend/css"))
         .nest_service("/js", ServeDir::new("../frontend/js"))
         .nest_service("/fonts", ServeDir::new("../frontend/fonts"))
@@ -52,8 +52,8 @@ pub fn build(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Headers added to every response. The Content-Security-Policy is set per page
-/// in routes::app::html_page because it carries a per-request nonce.
+/// En-têtes ajoutés à chaque réponse. La Content-Security-Policy est posée page par page dans
+/// routes::app::html_page, car elle porte un nonce propre à chaque requête.
 async fn security_headers(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let is_api = path.starts_with("/api");
@@ -89,13 +89,13 @@ async fn security_headers(State(state): State<AppState>, req: Request, next: Nex
             HeaderValue::from_static("max-age=31536000; includeSubDomains"),
         );
     }
-    // API answers carry account data: never cache them
+    // Les réponses de l'API contiennent des données de compte : jamais en cache
     if is_api {
         h.entry(header::CACHE_CONTROL)
             .or_insert(HeaderValue::from_static("no-store"));
     }
-    // CSS/JS: the browser keeps its copy but checks it is still current (a cheap 304),
-    // so an update of Cléa is never shown with stale styles or scripts
+    // CSS et JS : le navigateur garde sa copie mais vérifie qu'elle est à jour (un 304 peu coûteux),
+    // pour qu'une mise à jour de Cléa ne s'affiche jamais avec d'anciens styles ou scripts
     if is_asset {
         h.entry(header::CACHE_CONTROL)
             .or_insert(HeaderValue::from_static("no-cache"));

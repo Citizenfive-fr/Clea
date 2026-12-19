@@ -10,16 +10,16 @@ path = "src/main.rs"
 
 [dependencies]
 axum = "0.8"
-tokio = { version = "1", features = ["full"] }
-tower-http = { version = "0.7", features = ["fs", "trace"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "net", "time", "sync"] }
+tower-http = { version = "0.7", features = ["fs"] }
 
 sqlx = { version = "0.9", features = ["postgres", "uuid", "time", "runtime-tokio"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 argon2 = { version = "0.6", features = ["zeroize"] }
-rand = "0.10"
 sha2 = "0.11"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
-totp-rs = { version = "6", default-features = false, features = ["std", "otpauth", "qr", "zeroize"] }
+# QR code de la 2FA, en SVG (aucune dépendance)
+qrcodegen = "1.8"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -30,10 +30,19 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "g
 rss = { version = "2", default-features = false }
 
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = "0.3"
 aes-gcm = { version = "0.11", features = ["zeroize"] }
 getrandom = "0.4"
 hkdf = "0.13"
 zeroize = "1"
-# mlkem + nistp: post-quantum hybrid KEM ML-KEM-1024 + P-384 (recovery and backup keys)
+# mlkem + nistp : KEM hybride post-quantique ML-KEM-1024 + P-384 (clés de secours et de sauvegarde)
 hpke = { version = "0.15", default-features = false, features = ["mlkem", "nistp", "alloc", "aes", "getrandom"] }
+
+# Règles vérifiées par clippy (la CI refuse tout avertissement)
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
