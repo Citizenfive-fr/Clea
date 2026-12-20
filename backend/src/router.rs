@@ -38,6 +38,7 @@ pub fn build(state: AppState) -> Router {
         .route("/actualites", get(routes::app::actualites_page))
         .route("/setup", get(routes::setup::page))
         .route("/login", get(routes::auth::login_page))
+        .fallback(routes::app::not_found)
         .nest("/api", routes::api_router())
         // Fichiers statiques en liste blanche : html/ ne doit jamais être servi tel quel, sinon
         // on pourrait contourner les contrôles de session faits dans routes/app.rs

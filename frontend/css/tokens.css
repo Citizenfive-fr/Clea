@@ -18,7 +18,8 @@
 
   /* --- Texte --- */
   --fg:          oklch(0.96 0.005 230);  /* texte principal     */
-  --muted-fg:    oklch(0.62 0.015 235);  /* texte secondaire    */
+  --muted-fg:    oklch(0.66 0.015 235);  /* texte secondaire (contraste 5,2) */
+  --soft-fg:     oklch(0.70 0.015 230);  /* étiquettes et mentions discrètes */
 
   /* --- Bordures --- */
   --border:      oklch(0.99 0 0 / 8%);   /* bordure subtile     */
@@ -37,8 +38,9 @@
   --success-line:  oklch(0.45 0.1 155 / 60%);
   --success-fg:    oklch(0.85 0.08 155);
 
-  /* --- Polices (fichiers dans /fonts, déclarées dans main.css) --- */
-  --font-text:   'Sono Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* --- Polices --- */
+  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', sans-serif;  /* titres */
+  --font-text:   'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono:   'Atkinson Hyperlegible Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
   /* --- Mise en page --- */

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Connexion — Cléa</title>
+  <title>Connexion à Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
@@ -16,21 +16,11 @@
     }
     .login-card {
       width: 100%;
-      max-width: 400px;
-      padding: 2.5rem;
+      max-width: 460px;
+      padding: 2.75rem 3rem;
     }
-    .login-logo {
-      font-size: 1.5rem;
-      font-weight: 700;
-      color: var(--brand-teal);
-      -webkit-text-fill-color: var(--brand-teal);
-      margin-bottom: 0.25rem;
-    }
-    .login-subtitle {
-      color: var(--muted-fg);
-      font-size: 0.875rem;
-      margin-bottom: 2rem;
-    }
+    .login-logo { display: block; width: 2.75rem; height: 2.75rem; margin-bottom: 1.25rem; }
+    .login-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.75rem; }
     .field {
       display: flex;
       flex-direction: column;
@@ -72,17 +62,6 @@
       width: 100%;
       margin-top: 0.5rem;
     }
-    .login-error {
-      background: var(--danger-bg);
-      border: 1px solid var(--danger-line);
-      color: var(--danger-fg);
-      border-radius: 8px;
-      padding: 0.625rem 0.875rem;
-      font-size: 0.85rem;
-      margin-top: 1rem;
-      display: none;
-    }
-    .login-error.visible { display: block; }
     .totp-hint {
       font-size: 0.8rem;
       color: var(--muted-fg);
@@ -93,7 +72,7 @@
 </head>
 <body>
   <div class="page">
-  <div class="animated-bg" aria-hidden="true">
+  <div class="aurora-bg" aria-hidden="true">
     <div class="orb orb--cyan"></div>
     <div class="orb orb--pink"></div>
     <div class="orb orb--teal"></div>
@@ -102,42 +81,55 @@
   <div class="login-wrap">
     <div class="card login-card">
 
+      <!-- Logo, commun aux deux étapes -->
+      <svg class="login-logo" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="g-login" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+            <stop offset="0%"   stop-color="var(--brand-cyan)" />
+            <stop offset="55%"  stop-color="var(--brand-teal)" />
+            <stop offset="100%" stop-color="var(--brand-pink)" />
+          </linearGradient>
+        </defs>
+        <path d="M16 2a14 14 0 1 0 9.9 23.9l-3.2-3.1A9.6 9.6 0 1 1 22.7 9.2l3.2-3.1A14 14 0 0 0 16 2Z" fill="url(#g-login)" />
+        <circle cx="16" cy="16" r="4.2" fill="url(#g-login)" />
+      </svg>
+
       <!-- Étape 1 : identifiants -->
       <div id="step-credentials">
-        <div class="login-logo">Cléa</div>
-        <p class="login-subtitle">Connecte-toi à ton espace.</p>
+        <h1 class="login-title">Connexion</h1>
 
         <form id="login-form" novalidate>
           <div class="field">
             <label for="email">Email</label>
             <input id="email" name="email" type="email"
-                   placeholder="admin@exemple.fr" autocomplete="email" required>
+                   placeholder="prenom@entreprise.fr" autocomplete="email" required>
           </div>
           <div class="field">
             <label for="password">Mot de passe</label>
             <input id="password" name="password" type="password"
                    autocomplete="current-password" required>
           </div>
-          <div class="login-error" id="login-error" role="alert"></div>
+          <div class="form-msg form-msg--error" id="login-error" role="alert"></div>
           <button type="submit" class="btn login-btn">Se connecter</button>
         </form>
       </div>
 
       <!-- Étape 2 : code 2FA -->
-      <div id="step-totp" style="display:none">
-        <div class="login-logo">Cléa</div>
-        <p class="login-subtitle">Vérification en deux étapes.</p>
+      <div id="step-totp" hidden>
+        <h1 class="login-title">Vérification en deux étapes</h1>
 
-        <div class="field">
-          <label for="totp-code">Code de vérification</label>
-          <input id="totp-code" type="text" inputmode="numeric" pattern="[0-9]{6}"
-                 placeholder="000000" autocomplete="one-time-code" maxlength="6"
-                 class="totp-input">
-        </div>
-        <p class="totp-hint">Entre le code affiché par ton application d'authentification.</p>
-        <div class="login-error" id="totp-error" role="alert"></div>
-        <button type="button" class="btn login-btn" id="totp-submit">Vérifier</button>
-        <button type="button" class="btn btn--ghost back-btn" id="totp-back">Retour</button>
+        <form id="totp-form" novalidate>
+          <div class="field">
+            <label for="totp-code">Code de vérification</label>
+            <input id="totp-code" type="text" inputmode="numeric" pattern="[0-9]{6}"
+                   placeholder="000000" autocomplete="one-time-code" maxlength="6"
+                   class="totp-input">
+          </div>
+          <p class="totp-hint">Entre le code affiché par ton application d'authentification.</p>
+          <div class="form-msg form-msg--error" id="totp-error" role="alert"></div>
+          <button type="submit" class="btn login-btn" id="totp-submit">Vérifier</button>
+          <button type="button" class="btn btn--ghost back-btn" id="totp-back">Retour</button>
+        </form>
       </div>
 
     </div>
@@ -155,20 +147,18 @@
 
     function showLoginError(msg) {
       loginErr.textContent = msg;
-      loginErr.classList.add('visible');
     }
     function showTotpError(msg) {
       totpErr.textContent = msg;
-      totpErr.classList.add('visible');
     }
 
     document.getElementById('login-form').addEventListener('submit', async e => {
       e.preventDefault();
-      loginErr.classList.remove('visible');
+      loginErr.textContent = '';
 
       const email    = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
-      if (!email || !password) return showLoginError("Tous les champs sont requis.");
+      if (!email || !password) return showLoginError("Entre ton email et ton mot de passe.");
 
       const btn = e.target.querySelector('button[type="submit"]');
       btn.disabled = true;
@@ -184,8 +174,8 @@
         if (res.status === 202) {
           const data = await res.json();
           pendingToken = data.pending_token;
-          stepCreds.style.display = 'none';
-          stepTotp.style.display = '';
+          stepCreds.hidden = true;
+          stepTotp.hidden = false;
           document.getElementById('totp-code').focus();
           return;
         }
@@ -203,8 +193,9 @@
       }
     });
 
-    document.getElementById('totp-submit').addEventListener('click', async () => {
-      totpErr.classList.remove('visible');
+    document.getElementById('totp-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      totpErr.textContent = '';
       const code = document.getElementById('totp-code').value.trim();
       if (code.length !== 6) return showTotpError("Le code doit contenir 6 chiffres.");
 
@@ -233,17 +224,14 @@
       }
     });
 
-    // Touche Entrée acceptée dans le champ du code 2FA
-    document.getElementById('totp-code').addEventListener('keydown', e => {
-      if (e.key === 'Enter') document.getElementById('totp-submit').click();
-    });
-
     document.getElementById('totp-back').addEventListener('click', () => {
       pendingToken = null;
       document.getElementById('totp-code').value = '';
-      totpErr.classList.remove('visible');
-      stepTotp.style.display = 'none';
-      stepCreds.style.display = '';
+      totpErr.textContent = '';
+      stepTotp.hidden = true;
+      stepCreds.hidden = false;
+      // Retour au champ mot de passe
+      document.getElementById('password').focus();
     });
   </script>
 </body>

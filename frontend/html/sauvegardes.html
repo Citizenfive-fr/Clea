@@ -8,8 +8,6 @@
   <link rel="stylesheet" href="/css/main.css">
   <style>
     .page-wrap { max-width: 800px; margin: 0 auto; padding: 1rem 0 2rem; }
-    .error-msg { color: var(--danger-fg); font-size: 0.85rem; margin-top: 0.75rem; display: none; }
-    .error-msg.visible { display: block; }
     /* Backups */
     .backup-section { margin-top: 1.5rem; padding: 1.5rem; }
     .section-desc { font-size: 0.9rem; color: var(--soft-fg); line-height: 1.55; margin: -0.5rem 0 1.25rem; }
@@ -66,14 +64,12 @@
     .backup-key:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }
     .backup-check { display: flex; gap: 0.625rem; align-items: flex-start; font-size: 0.9rem; margin-top: 0.75rem; cursor: pointer; }
     .backup-check input { width: 1.15rem; height: 1.15rem; margin-top: 0.1rem; flex-shrink: 0; }
-    .ok-msg { color: var(--success-fg); font-size: 0.85rem; margin-top: 0.75rem; }
-    .ok-msg:empty { display: none; }
   </style>
 </head>
 <body>
   <a href="#main" class="sr-only sr-only--focusable">Aller au contenu</a>
   <div class="page">
-    <div class="animated-bg" aria-hidden="true">
+    <div class="aurora-bg" aria-hidden="true">
       <div class="orb orb--cyan"></div>
       <div class="orb orb--pink"></div>
       <div class="orb orb--teal"></div>
@@ -245,8 +241,8 @@
           <button type="button" class="btn btn--primary" id="backup-newkey-done" data-action="finishBackupKey" style="margin-top:0.75rem" disabled>Terminer</button>
         </div>
 
-        <p class="error-msg" id="backup-error" role="alert"></p>
-        <p class="ok-msg" id="backup-ok" role="status" aria-live="polite"></p>
+        <p class="form-msg form-msg--error" id="backup-error" role="alert"></p>
+        <p class="form-msg form-msg--success" id="backup-ok" role="status" aria-live="polite"></p>
       </section>
     </div>
       </main>
@@ -261,7 +257,6 @@
 
     function backupMessage(error, ok) {
       byId('backup-error').textContent = error || '';
-      byId('backup-error').classList.toggle('visible', !!error);
       byId('backup-ok').textContent = ok || '';
     }
 

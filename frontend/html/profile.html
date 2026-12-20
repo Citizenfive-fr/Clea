@@ -42,7 +42,6 @@
     .inline-form .btn--primary { margin-top: 0; height: auto; }
     .status-line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
     .status-line ~ * { margin-top: 1rem; }
-    .status-line ~ .msg:not(.visible) { margin-top: 0; }
     .logout { display: flex; justify-content: flex-end; }
     .logout-btn { color: var(--danger-fg); }
     @media (max-width: 1000px) {
@@ -75,10 +74,9 @@
     .field input:focus, .input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 1px; }
     .field input::placeholder, .input::placeholder { color: var(--muted-fg); }
     .hint { font-size: 0.75rem; color: var(--muted-fg); }
-    .msg { border-radius: 8px; padding: 0.625rem 0.875rem; font-size: 0.85rem; margin-top: 1rem; display: none; }
-    .msg.error { background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger-fg); }
-    .msg.success { background: var(--success-bg); border: 1px solid var(--success-line); color: var(--success-fg); }
-    .msg.visible { display: block; }
+    /* Avertissement : clé de secours recréée par l'hébergeur */
+    .host-hint { display: none; border-radius: 8px; padding: 0.625rem 0.875rem; font-size: 0.85rem; background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger-fg); }
+    .host-hint.visible { display: block; }
 
     /* 2FA section */
     .status-badge {
@@ -160,7 +158,7 @@
 <body>
   <a href="#main" class="sr-only sr-only--focusable">Aller au contenu</a>
   <div class="page">
-    <div class="animated-bg" aria-hidden="true">
+    <div class="aurora-bg" aria-hidden="true">
       <div class="orb orb--cyan"></div>
       <div class="orb orb--pink"></div>
       <div class="orb orb--teal"></div>
@@ -204,8 +202,8 @@
                 <input id="username-input" class="input" type="text" maxlength="50" autocomplete="username" aria-describedby="username-hint">
                 <button type="submit" class="btn btn--primary">Mettre à jour</button>
               </form>
-              <div class="msg error" id="username-error" role="alert"></div>
-              <div class="msg success" id="username-success" role="status"></div>
+              <div class="form-msg form-msg--error" id="username-error" role="alert"></div>
+              <div class="form-msg form-msg--success" id="username-success" role="status"></div>
             </div>
           </div>
         </section>
@@ -239,8 +237,8 @@
                   <label for="new_password_confirm">Confirmer le nouveau mot de passe</label>
                   <input id="new_password_confirm" class="input" type="password" autocomplete="new-password" maxlength="128" required>
                 </div>
-                <div class="msg error" id="pw-error" role="alert"></div>
-                <div class="msg success" id="pw-success" role="status"></div>
+                <div class="form-msg form-msg--error" id="pw-error" role="alert"></div>
+                <div class="form-msg form-msg--success" id="pw-success" role="status"></div>
                 <button type="submit" class="btn btn--primary">Changer le mot de passe</button>
               </form>
             </div>
@@ -280,7 +278,7 @@
                        placeholder="000000" maxlength="6" autocomplete="one-time-code"
                        style="width:100%;box-sizing:border-box;background:var(--field-bg);border:1px solid var(--border);border-radius:8px;padding:0.625rem 0.875rem;font-size:1.1rem;font-family:inherit;color:var(--fg);outline:none;text-align:center;letter-spacing:0.4em;">
                 <button class="btn" style="width:100%;margin-top:0.75rem" data-action="confirmSetup">Confirmer</button>
-                <div class="msg error" id="setup-error" role="alert"></div>
+                <div class="form-msg form-msg--error" id="setup-error" role="alert"></div>
                 <button class="btn btn--ghost" style="width:100%;margin-top:0.75rem" data-action="cancelSetup">Annuler</button>
               </div>
 
@@ -291,12 +289,12 @@
                   <label for="disable-password">Mot de passe actuel</label>
                   <input id="disable-password" type="password" autocomplete="current-password">
                 </div>
-                <div class="msg error" id="disable-error" role="alert"></div>
+                <div class="form-msg form-msg--error" id="disable-error" role="alert"></div>
                 <button class="btn" style="width:100%;margin-top:0.25rem" data-action="confirmDisable">Confirmer la désactivation</button>
                 <button class="btn btn--ghost" style="width:100%;margin-top:0.5rem" data-action="cancelDisable">Annuler</button>
               </div>
 
-              <div class="msg success" id="twofa-success" role="status"></div>
+              <div class="form-msg form-msg--success" id="twofa-success" role="status"></div>
             </div>
           </div>
         </section>
@@ -324,7 +322,7 @@
                 </div>
               </div>
 
-              <div class="msg error host-hint" id="recovery-host-hint" role="note">
+              <div class="host-hint" id="recovery-host-hint" role="note">
                 <p>
                   Ta clé de secours a été recréée par la personne qui gère ou maintient le serveur.
                   Ton ancienne clé ne marche plus : demande-lui la nouvelle si elle ne te l'a pas encore donnée.
@@ -347,8 +345,8 @@
                 <label for="verify-key" class="field-label">Clé de secours</label>
                 <textarea id="verify-key" class="recovery-key" rows="3" spellcheck="false"
                           autocomplete="off" autocapitalize="off" placeholder="CLEA-RECOVERY-KEY-…"></textarea>
-                <div class="msg error" id="verify-error" role="alert"></div>
-                <div class="msg success" id="verify-success" role="status"></div>
+                <div class="form-msg form-msg--error" id="verify-error" role="alert"></div>
+                <div class="form-msg form-msg--success" id="verify-success" role="status"></div>
                 <button type="button" class="btn" style="width:100%;margin-top:0.75rem" data-action="confirmVerify">Vérifier</button>
                 <button type="button" class="btn btn--ghost" style="width:100%;margin-top:0.5rem" data-action="cancelVerify">Fermer</button>
               </div>
@@ -367,7 +365,7 @@
                   <label for="replace-password">Mot de passe</label>
                   <input id="replace-password" type="password" autocomplete="current-password">
                 </div>
-                <div class="msg error" id="replace-error" role="alert"></div>
+                <div class="form-msg form-msg--error" id="replace-error" role="alert"></div>
                 <button type="button" class="btn" style="width:100%;margin-top:0.75rem" data-action="confirmReplace">Remplacer</button>
                 <button type="button" class="btn btn--ghost" style="width:100%;margin-top:0.5rem" data-action="cancelReplace">Annuler</button>
               </div>
@@ -502,11 +500,11 @@
 
     async function confirmSetup() {
       const errEl = document.getElementById('setup-error');
-      errEl.classList.remove('visible');
+      errEl.textContent = '';
       const code = document.getElementById('twofa-confirm-code').value.trim();
       if (code.length !== 6) {
         errEl.textContent = 'Le code doit contenir 6 chiffres.';
-        errEl.classList.add('visible'); return;
+        return;
       }
       try {
         const res = await fetch('/api/auth/2fa/confirm', {
@@ -522,23 +520,23 @@
           renderTotpStatus();
           const ok = document.getElementById('twofa-success');
           ok.textContent = '2FA activée avec succès.';
-          ok.classList.add('visible');
-          setTimeout(() => ok.classList.remove('visible'), 4000);
+
+          setTimeout(() => ok.textContent = '', 4000);
           return;
         }
         const data = await readJson(res);
         errEl.textContent = data.error || 'Code incorrect.';
-        errEl.classList.add('visible');
+
       } catch {
         errEl.textContent = 'Erreur réseau.';
-        errEl.classList.add('visible');
+
       }
     }
 
     function cancelSetup() {
       document.getElementById('twofa-setup-panel').style.display = 'none';
       document.getElementById('twofa-confirm-code').value = '';
-      document.getElementById('setup-error').classList.remove('visible');
+      document.getElementById('setup-error').textContent = '';
     }
 
     function showDisableForm() {
@@ -548,11 +546,11 @@
 
     async function confirmDisable() {
       const errEl = document.getElementById('disable-error');
-      errEl.classList.remove('visible');
+      errEl.textContent = '';
       const password = document.getElementById('disable-password').value;
       if (!password) {
         errEl.textContent = 'Le mot de passe est requis.';
-        errEl.classList.add('visible'); return;
+        return;
       }
       try {
         const res = await fetch('/api/auth/2fa/disable', {
@@ -567,23 +565,23 @@
           renderTotpStatus();
           const ok = document.getElementById('twofa-success');
           ok.textContent = '2FA désactivée.';
-          ok.classList.add('visible');
-          setTimeout(() => ok.classList.remove('visible'), 4000);
+
+          setTimeout(() => ok.textContent = '', 4000);
           return;
         }
         const data = await readJson(res);
         errEl.textContent = data.error || 'Erreur.';
-        errEl.classList.add('visible');
+
       } catch {
         errEl.textContent = 'Erreur réseau.';
-        errEl.classList.add('visible');
+
       }
     }
 
     function cancelDisable() {
       document.getElementById('twofa-disable-panel').style.display = 'none';
       document.getElementById('disable-password').value = '';
-      document.getElementById('disable-error').classList.remove('visible');
+      document.getElementById('disable-error').textContent = '';
     }
 
     // Touche Entrée acceptée dans le champ de confirmation du code 2FA
@@ -596,13 +594,13 @@
       e.preventDefault();
       const errEl = document.getElementById('username-error');
       const okEl  = document.getElementById('username-success');
-      errEl.classList.remove('visible');
-      okEl.classList.remove('visible');
+      errEl.textContent = '';
+      okEl.textContent = '';
 
       const username = document.getElementById('username-input').value.trim();
       if (!username) {
         errEl.textContent = 'Le nom d\'utilisateur ne peut pas être vide.';
-        errEl.classList.add('visible'); return;
+        return;
       }
 
       const btn = e.target.querySelector('button[type="submit"]');
@@ -616,16 +614,16 @@
         });
         if (res.status === 204) {
           okEl.textContent = 'Nom d\'utilisateur mis à jour.';
-          okEl.classList.add('visible');
-          setTimeout(() => okEl.classList.remove('visible'), 4000);
+
+          setTimeout(() => okEl.textContent = '', 4000);
           return;
         }
         const data = await readJson(res);
         errEl.textContent = data.error || 'Une erreur est survenue.';
-        errEl.classList.add('visible');
+
       } catch {
         errEl.textContent = 'Impossible de contacter le serveur.';
-        errEl.classList.add('visible');
+
       } finally {
         btn.disabled = false; btn.textContent = 'Mettre à jour';
       }
@@ -636,8 +634,8 @@
       e.preventDefault();
       const errEl = document.getElementById('pw-error');
       const okEl  = document.getElementById('pw-success');
-      errEl.classList.remove('visible');
-      okEl.classList.remove('visible');
+      errEl.textContent = '';
+      okEl.textContent = '';
 
       const current_password = document.getElementById('current_password').value;
       const new_password     = document.getElementById('new_password').value;
@@ -645,11 +643,11 @@
 
       if (new_password.length < 12) {
         errEl.textContent = 'Le nouveau mot de passe doit contenir au moins 12 caractères.';
-        errEl.classList.add('visible'); return;
+        return;
       }
       if (new_password !== confirm) {
         errEl.textContent = 'Les mots de passe ne correspondent pas.';
-        errEl.classList.add('visible'); return;
+        return;
       }
 
       const btn = e.target.querySelector('button[type="submit"]');
@@ -664,17 +662,17 @@
 
         if (res.status === 204) {
           okEl.textContent = 'Mot de passe mis à jour. Tu vas être déconnecté(e)…';
-          okEl.classList.add('visible');
+
           e.target.reset();
           setTimeout(() => window.location.href = '/login', 2000);
           return;
         }
         const data = await readJson(res);
         errEl.textContent = data.error || 'Une erreur est survenue.';
-        errEl.classList.add('visible');
+
       } catch {
         errEl.textContent = 'Impossible de contacter le serveur.';
-        errEl.classList.add('visible');
+
       } finally {
         btn.disabled = false; btn.textContent = 'Mettre à jour';
       }
@@ -687,8 +685,8 @@
       if (newKeyPending) { e.preventDefault(); e.returnValue = ''; }
     }
 
-    function showMsg(id, text) { const el = byId(id); el.textContent = text; el.classList.add('visible'); }
-    function hideMsgs(...ids) { ids.forEach(id => byId(id).classList.remove('visible')); }
+    function showMsg(id, text) { const el = byId(id); el.textContent = text; }
+    function hideMsgs(...ids) { ids.forEach(id => byId(id).textContent = ''); }
 
     async function loadRecoveryStatus() {
       try {

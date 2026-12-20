@@ -77,17 +77,6 @@
       font-size: 0.95rem;
       font-weight: 600;
     }
-    .setup-error {
-      background: var(--danger-bg);
-      border: 1px solid var(--danger-line);
-      color: var(--danger-fg);
-      border-radius: 8px;
-      padding: 0.625rem 0.875rem;
-      font-size: 0.85rem;
-      margin-top: 1rem;
-      display: none;
-    }
-    .setup-error.visible { display: block; }
 
     /* Clé de secours, montrée une fois après le setup */
     .field-label { display: block; font-size: 0.875rem; font-weight: 500; color: var(--fg); }
@@ -144,7 +133,7 @@
 </head>
 <body>
   <div class="page">
-  <div class="animated-bg" aria-hidden="true">
+  <div class="aurora-bg" aria-hidden="true">
     <div class="orb orb--cyan"></div>
     <div class="orb orb--pink"></div>
     <div class="orb orb--teal"></div>
@@ -191,7 +180,7 @@
                  autocomplete="new-password" maxlength="128" required>
         </div>
 
-        <div class="setup-error" id="setup-error" role="alert"></div>
+        <div class="form-msg form-msg--error" id="setup-error" role="alert"></div>
 
         <button type="submit" class="btn setup-btn">Créer l'espace de travail</button>
       </form>
@@ -247,12 +236,11 @@
 
     function showError(msg) {
       error.textContent = msg;
-      error.classList.add('visible');
     }
 
     form.addEventListener('submit', async e => {
       e.preventDefault();
-      error.classList.remove('visible');
+      error.textContent = '';
 
       const org_name         = form.org_name.value.trim();
       const username         = form.username.value.trim();

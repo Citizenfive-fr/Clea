@@ -29,18 +29,12 @@
     .hint { font-size: 0.75rem; color: var(--muted-fg); }
     .invite-notice { font-size: 0.8125rem; color: var(--soft-fg); line-height: 1.5; margin-top: 1.25rem; }
     .invite-btn { width: 100%; margin-top: 1.5rem; padding: 0.75rem; font-size: 0.95rem; font-weight: 600; }
-    .msg {
-      border-radius: 8px; padding: 0.625rem 0.875rem;
-      font-size: 0.85rem; margin-top: 1rem; display: none;
-    }
-    .msg.error { background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger-fg); }
-    .msg.visible { display: block; }
     .invalid-wrap { text-align: center; padding: 1rem 0; color: var(--muted-fg); }
   </style>
 </head>
 <body>
   <div class="page">
-    <div class="animated-bg" aria-hidden="true">
+    <div class="aurora-bg" aria-hidden="true">
       <div class="orb orb--cyan"></div>
       <div class="orb orb--pink"></div>
       <div class="orb orb--teal"></div>
@@ -66,7 +60,7 @@
             personne propriétaire de l'organisation et par la personne qui gère le serveur, et il
             est gardé <span id="audit-months">6 mois</span>.
           </p>
-          <div class="msg error" id="form-error" role="alert"></div>
+          <div class="form-msg form-msg--error" id="form-error" role="alert"></div>
           <button type="submit" class="btn invite-btn" aria-describedby="audit-notice">Activer mon compte</button>
         </form>
       </div>
@@ -106,15 +100,13 @@
       const errEl    = document.getElementById('form-error');
       const password = document.getElementById('password').value;
       const confirm  = document.getElementById('password_confirm').value;
-      errEl.classList.remove('visible');
+      errEl.textContent = '';
 
       if (password.length < 12) {
-        errEl.textContent = 'Le mot de passe doit contenir au moins 12 caractères.';
-        errEl.classList.add('visible'); return;
+        errEl.textContent = 'Le mot de passe doit contenir au moins 12 caractères.'; return;
       }
       if (password !== confirm) {
-        errEl.textContent = 'Les mots de passe ne correspondent pas.';
-        errEl.classList.add('visible'); return;
+        errEl.textContent = 'Les mots de passe ne correspondent pas.'; return;
       }
 
       const btn = e.target.querySelector('button[type="submit"]');
@@ -133,10 +125,8 @@
         }
         const data = await readJson(res);
         errEl.textContent = data.error || 'Une erreur est survenue.';
-        errEl.classList.add('visible');
       } catch {
         errEl.textContent = 'Impossible de contacter le serveur.';
-        errEl.classList.add('visible');
       } finally {
         btn.disabled = false;
         btn.textContent = 'Activer mon compte';
