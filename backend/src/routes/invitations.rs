@@ -61,6 +61,8 @@ pub struct InvitePayload {
 #[derive(Serialize)]
 pub struct InviteResponse {
     pub token: String,
+    /// Durée de validité du lien, en heures (réglage de l'organisation)
+    pub hours: i64,
 }
 
 pub async fn create(
@@ -155,7 +157,7 @@ pub async fn create(
     )
     .await;
 
-    Ok(Json(InviteResponse { token }))
+    Ok(Json(InviteResponse { token, hours }))
 }
 
 #[derive(Deserialize)]

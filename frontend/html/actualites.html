@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Actualités — Cléa</title>
+  <title>Actualités - Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
@@ -40,7 +40,7 @@
     /* Resources */
     .resources ul { list-style: none; display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.6rem; }
     .resources a { display: flex; flex-direction: column; font-size: 0.875rem; color: var(--fg); }
-    .resources a small { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--brand-teal); }
+    .resources a small { font-size: 0.75rem; font-weight: 600; color: var(--brand-teal); }
     .resources a:hover span { text-decoration: underline; text-underline-offset: 0.2em; }
     .resources a:focus-visible { outline: 2px solid var(--brand-cyan); outline-offset: 3px; border-radius: 0.25rem; }
 
@@ -67,7 +67,7 @@
       background: var(--bg); box-shadow: inset 0 0 0 2px var(--brand-cyan), 0 0 0 4px var(--bg);
     }
     .entry__meta { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.75rem; color: var(--soft-fg); }
-    .entry__source { font-family: var(--font-mono); letter-spacing: 0.08em; color: var(--brand-teal); }
+    .entry__source { font-weight: 600; color: var(--brand-teal); }
     .entry__tag { padding: 0.05rem 0.5rem; border-radius: 999px; border: 1px solid var(--frost-line); }
     .entry__title { display: block; margin-top: 0.3rem; font-size: 0.975rem; font-weight: 500; line-height: 1.45; color: var(--fg); }
     .entry__title:hover { text-decoration: underline; text-decoration-color: var(--brand-teal); text-underline-offset: 0.2em; }
@@ -112,7 +112,6 @@
       <main class="main" id="main">
         <div class="news-layout">
           <header class="page-intro">
-            <p class="label">Veille RGPD</p>
             <h1 class="page-intro__title">Les actualités</h1>
             <p class="page-intro__desc">Les dernières publications de la CNIL et de l'EDPB. Garde un article pour y laisser ta trace : toute l'équipe la voit.</p>
           </header>
@@ -144,11 +143,11 @@
             <nav class="resources" aria-labelledby="res-title">
               <span class="label" id="res-title">Ressources</span>
               <ul>
-                <li><a href="https://www.cnil.fr/fr/actualites" target="_blank" rel="noopener noreferrer"><small>CNIL</small><span>Actualités</span></a></li>
-                <li><a href="https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines_en" target="_blank" rel="noopener noreferrer"><small>EDPB</small><span>Lignes directrices</span></a></li>
-                <li><a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02016R0679-20160504" target="_blank" rel="noopener noreferrer"><small>Texte RGPD</small><span>Règlement (UE) 2016/679, version consolidée</span></a></li>
-                <li><a href="https://www.enforcementtracker.com/" target="_blank" rel="noopener noreferrer"><small>Sanctions</small><span>GDPR Enforcement Tracker, les amendes en Europe</span></a></li>
-                <li><a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000886460" target="_blank" rel="noopener noreferrer"><small>Droit français</small><span>Loi Informatique et Libertés</span></a></li>
+                <li><a href="https://www.cnil.fr/fr/actualites" target="_blank" rel="noopener noreferrer"><small>CNIL</small><span>Actualités<span class="sr-only"> (nouvel onglet)</span></span></a></li>
+                <li><a href="https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines_en" target="_blank" rel="noopener noreferrer"><small>EDPB</small><span>Lignes directrices<span class="sr-only"> (nouvel onglet)</span></span></a></li>
+                <li><a href="https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A02016R0679-20160504" target="_blank" rel="noopener noreferrer"><small>Texte RGPD</small><span>Règlement (UE) 2016/679, version consolidée<span class="sr-only"> (nouvel onglet)</span></span></a></li>
+                <li><a href="https://www.enforcementtracker.com/" target="_blank" rel="noopener noreferrer"><small>Sanctions</small><span>GDPR Enforcement Tracker, les amendes en Europe<span class="sr-only"> (nouvel onglet)</span></span></a></li>
+                <li><a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000886460" target="_blank" rel="noopener noreferrer"><small>Droit français</small><span>Loi Informatique et Libertés<span class="sr-only"> (nouvel onglet)</span></span></a></li>
               </ul>
             </nav>
           </aside>
@@ -156,19 +155,10 @@
           <section class="news-trail" aria-labelledby="trail-title">
             <h2 class="sr-only" id="trail-title">Fil de veille</h2>
             <p class="sr-only" role="status" id="news-status"></p>
+            <p class="form-msg form-msg--error" id="news-error" role="alert"></p>
             <div class="trail" id="news-list" aria-busy="true">
               <p class="state-msg">Chargement…</p>
             </div>
-            <nav class="resources resources--bottom" aria-label="Ressources (bas de page)">
-              <span class="label">Ressources</span>
-              <ul>
-                <li><a href="https://www.cnil.fr/fr/actualites" target="_blank" rel="noopener noreferrer"><small>CNIL</small><span>Actualités</span></a></li>
-                <li><a href="https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines_en" target="_blank" rel="noopener noreferrer"><small>EDPB</small><span>Lignes directrices</span></a></li>
-                <li><a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02016R0679-20160504" target="_blank" rel="noopener noreferrer"><small>Texte RGPD</small><span>Règlement (UE) 2016/679, version consolidée</span></a></li>
-                <li><a href="https://www.enforcementtracker.com/" target="_blank" rel="noopener noreferrer"><small>Sanctions</small><span>GDPR Enforcement Tracker, les amendes en Europe</span></a></li>
-                <li><a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000886460" target="_blank" rel="noopener noreferrer"><small>Droit français</small><span>Loi Informatique et Libertés</span></a></li>
-              </ul>
-            </nav>
           </section>
         </div>
       </main>
@@ -177,6 +167,16 @@
 
   <script src="/js/common.js"></script>
   <script>
+    // Ressources : une seule liste dans le HTML, copiée en bas de page (affichée sur petit écran)
+    {
+      const bottom = document.querySelector('.news-side .resources').cloneNode(true);
+      bottom.classList.add('resources--bottom');
+      bottom.removeAttribute('aria-labelledby');
+      bottom.setAttribute('aria-label', 'Ressources (bas de page)');
+      bottom.querySelector('#res-title').removeAttribute('id');
+      document.querySelector('.news-trail').append(bottom);
+    }
+
     fetch('/api/auth/me')
       .then(r => { if (!r.ok) { window.location.href = '/login'; return null; } return r.json(); })
       .catch(() => window.location.href = '/login');
@@ -251,7 +251,7 @@
           buildLabelBar(allItems);
           renderItems(allItems, '');
         })
-        .catch(() => setMessage('Impossible de charger les flux RSS.'));
+        .catch(() => setMessage('Impossible de charger les actualités pour le moment. Réessaie plus tard.'));
     }
 
     function showFavorites() {
@@ -270,10 +270,11 @@
           });
 
       request.then(async r => {
+        byId('news-error').textContent = '';
         if (!r.ok) {
           // Affiche la raison donnée par le serveur (droits, limite atteinte, lien invalide...)
           const d = await readJson(r);
-          alert(d.error || (isFav ? 'Impossible de retirer cette trace.' : 'Impossible de garder cet article.'));
+          byId('news-error').textContent = d.error || (isFav ? 'Impossible de retirer cette trace.' : 'Impossible de garder cet article.');
           return;
         }
         if (isFav) {

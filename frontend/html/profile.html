@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mon profil — Cléa</title>
+  <title>Mon profil - Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
@@ -28,13 +28,20 @@
       align-items: center;
       padding: 1.5rem 0; border-top: 1px solid var(--frost-line);
     }
-    .block__title + .row { border-top: 0; }
+    /* Pas de trait au-dessus de la première ligne d'une section */
+    .row:not(.row ~ .row) { border-top: 0; }
+    /* Titre de section avec un « ? » */
+    .block__head { padding: 1.25rem 0 0.25rem; }
+    .block__head .block__title { padding: 0; }
+    .block__help { margin-bottom: 0.5rem; }
+    .block__help .row__desc { max-width: 60ch; }
     .row__label { display: block; font-size: 0.9375rem; font-weight: 600; }
     .row__desc { margin-top: 0.375rem; font-size: 0.8125rem; line-height: 1.55; color: var(--soft-fg); max-width: 34ch; }
     .row__desc a { color: var(--brand-teal); text-decoration: underline; text-underline-offset: 2px; }
     .row__desc a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
     /* Les lignes qui contiennent un grand formulaire gardent leur libellé en haut */
     .row--top { align-items: start; }
+    .row--full { grid-template-columns: minmax(0, 1fr); }
     .row__value { font-size: 0.95rem; font-weight: 500; overflow-wrap: anywhere; padding-top: 0.05rem; }
     .row__body form .btn--primary { margin-top: 0.5rem; }
     .inline-form { display: flex; gap: 0.5rem; }
@@ -42,52 +49,21 @@
     .inline-form .btn--primary { margin-top: 0; height: auto; }
     .status-line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
     .status-line ~ * { margin-top: 1rem; }
-    .logout { display: flex; justify-content: flex-end; }
-    .logout-btn { color: var(--danger-fg); }
+    .logout { display: flex; justify-content: center; }
     @media (max-width: 1000px) {
       .row { grid-template-columns: minmax(0, 1fr); }
       .row__desc { max-width: none; }
     }
-    .toc { position: sticky; top: 2.5rem; }
-    .toc__label { margin-bottom: 0.75rem; }
-    .toc ul { list-style: none; display: flex; flex-direction: column; gap: 0.15rem; border-left: 1px solid var(--frost-line); }
-    .toc a {
-      display: block; padding: 0.35rem 0.875rem; margin-left: -1px;
-      border-left: 2px solid transparent;
-      font-size: 0.875rem; color: var(--soft-fg); transition: color 0.2s, border-color 0.2s;
-    }
-    .toc a:hover { color: var(--fg); }
-    .toc a[aria-current] { color: var(--fg); border-left-color: var(--brand-teal); }
-    .toc a:focus-visible { outline: 2px solid var(--brand-cyan); outline-offset: 2px; border-radius: 0.25rem; }
     @media (max-width: 1100px) {
       .profile { grid-template-columns: minmax(0, 1fr); }
-      .toc { display: none; }
     }
-    @media (prefers-reduced-motion: reduce) { .toc a { transition: none; } }
-    .field { display: flex; flex-direction: column; gap: 0.375rem; margin-bottom: 1rem; }
-    .field label { font-size: 0.875rem; font-weight: 500; }
-    .field input, .input {
-      background: var(--field-bg); border: 1px solid var(--border);
-      border-radius: 8px; padding: 0.625rem 0.875rem;
-      font-size: 0.9rem; font-family: inherit; color: var(--fg); outline: none;
-    }
-    .field input:focus, .input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 1px; }
-    .field input::placeholder, .input::placeholder { color: var(--muted-fg); }
     .hint { font-size: 0.75rem; color: var(--muted-fg); }
     /* Avertissement : clé de secours recréée par l'hébergeur */
-    .host-hint { display: none; border-radius: 8px; padding: 0.625rem 0.875rem; font-size: 0.85rem; background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger-fg); }
-    .host-hint.visible { display: block; }
 
-    /* 2FA section */
-    .status-badge {
-      display: inline-flex; align-items: center; gap: 0.4rem;
-      font-size: 0.85rem; font-weight: 600;
-    }
-    .status-badge.on  { color: var(--success-fg); }
-    .status-badge.off { color: var(--muted-fg); }
-    .status-dot { width: 8px; height: 8px; border-radius: 50%; }
-    .status-dot.on  { background: var(--success-fg); }
-    .status-dot.off { background: var(--muted-fg); }
+    /* 2FA */
+    .state-on  { color: var(--success-fg); }
+    .state-off { color: var(--warning-fg); }
+    .state-on, .state-off { font-weight: 500; }
     .twofa-setup-panel {
       background: color-mix(in oklch, var(--bg) 45%, transparent); border: 1px solid var(--frost-line);
       border-radius: 10px; padding: 1.5rem; margin-bottom: 1.25rem;
@@ -106,11 +82,15 @@
     .secret-hint { font-size: 0.75rem; color: var(--muted-fg); text-align: center; }
 
     /* Section clé de secours (propriétaire seulement) */
-    [hidden] { display: none !important; }
     .recovery-text { font-size: 0.85rem; line-height: 1.55; color: var(--muted-fg); margin-bottom: 1rem; }
     .recovery-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
     .panel-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.75rem; outline: none; }
     .field-label { display: block; font-size: 0.875rem; font-weight: 500; }
+    .panel-btn { width: 100%; margin-top: 0.75rem; }
+    .panel-btn + .panel-btn { margin-top: 0.5rem; }
+    .code-input { width: 100%; margin-top: 0.375rem; font-size: 1.1rem; text-align: center; letter-spacing: 0.4em; }
+    .qr-wrap__manual { display: grid; gap: 0.375rem; }
+    .hint--spaced { margin-top: 0.5rem; }
     .recovery-key {
       width: 100%; box-sizing: border-box; resize: none;
       background: var(--field-bg); border: 1px solid var(--border);
@@ -137,14 +117,13 @@
     .keys-explainer a { color: var(--brand-teal); text-decoration: underline; text-underline-offset: 2px; }
     .keys-explainer a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
     .host-hint { position: relative; margin: 0 0 1.25rem; padding-right: 3rem; }
-    .host-hint p { margin: 0; }
     .host-hint__close {
       position: absolute; top: 0.5rem; right: 0.5rem;
       min-width: 2rem; min-height: 2rem; border-radius: 6px; cursor: pointer;
       background: transparent; color: inherit; font-size: 1.2rem; line-height: 1;
-      border: 1px solid var(--danger-line);
+      border: 1px solid var(--border);
     }
-    .host-hint__close:hover { background: var(--danger-line); }
+    .host-hint__close:hover { background: var(--muted); }
     .host-hint__close:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     .help-details { font-size: 0.85rem; line-height: 1.55; margin-bottom: 0.5rem; }
     .help-details summary { cursor: pointer; font-weight: 500; padding: 0.25rem 0; }
@@ -194,8 +173,11 @@
 
           <div class="row">
             <div class="row__head">
-              <label class="row__label" for="username-input">Nom d'utilisateur</label>
-              <p class="row__desc" id="username-hint">Affiché dans la navigation. 50 caractères max.</p>
+              <div class="label-row">
+                <label class="row__label" for="username-input">Nom d'utilisateur</label>
+                <button type="button" class="help-btn" data-action="toggleHelp" aria-expanded="false" aria-controls="username-hint"><span aria-hidden="true">?</span><span class="sr-only">Où s'affiche le nom d'utilisateur ?</span></button>
+              </div>
+              <p class="row__desc" id="username-hint" hidden>Affiché sur l'accueil et le tableau de bord. 50 caractères maximum.</p>
             </div>
             <div class="row__body">
               <form id="username-form" class="inline-form" novalidate>
@@ -220,8 +202,11 @@
 
           <div class="row row--top">
             <div class="row__head">
-              <h3 class="row__label">Mot de passe</h3>
-              <p class="row__desc">12 caractères minimum. Tu seras déconnecté(e) après le changement.</p>
+              <div class="label-row">
+                <h3 class="row__label">Mot de passe</h3>
+                <button type="button" class="help-btn" data-action="toggleHelp" aria-expanded="false" aria-controls="pw-help"><span aria-hidden="true">?</span><span class="sr-only">Règles du mot de passe</span></button>
+              </div>
+              <p class="row__desc" id="pw-help" hidden>12 caractères minimum. Tu devras te reconnecter après le changement.</p>
             </div>
             <div class="row__body">
               <form id="pw-form" novalidate>
@@ -231,7 +216,7 @@
                 </div>
                 <div class="field">
                   <label for="new_password">Nouveau mot de passe</label>
-                  <input id="new_password" class="input" type="password" autocomplete="new-password" maxlength="128" required>
+                  <input id="new_password" class="input" type="password" autocomplete="new-password" maxlength="128" required aria-describedby="pw-help">
                 </div>
                 <div class="field">
                   <label for="new_password_confirm">Confirmer le nouveau mot de passe</label>
@@ -246,53 +231,53 @@
 
           <div class="row">
             <div class="row__head">
-              <h3 class="row__label">Double authentification (2FA)</h3>
-              <p class="row__desc">En plus du mot de passe, un code à 6 chiffres donné par une application sur ton téléphone.</p>
+              <div class="label-row">
+                <h3 class="row__label">Double authentification (2FA)</h3>
+                <button type="button" class="help-btn" data-action="toggleHelp" aria-expanded="false" aria-controls="twofa-help"><span aria-hidden="true">?</span><span class="sr-only">À quoi sert la double authentification ?</span></button>
+              </div>
+              <p class="row__desc" id="twofa-help" hidden>En plus du mot de passe, un code à 6 chiffres donné par une application sur ton téléphone.</p>
             </div>
             <div class="row__body">
               <div class="status-line">
-                <div class="status-badge off" id="twofa-badge">
-                  <span class="status-dot off" id="twofa-dot" aria-hidden="true"></span>
-                  <span id="twofa-badge-text">Non activée</span>
-                </div>
+                <p class="row__value" id="twofa-status">Non activée</p>
                 <div id="twofa-actions">
-                  <button class="btn btn--outline" id="twofa-enable-btn" style="display:none" data-action="startSetup">Activer</button>
-                  <button class="btn btn--ghost" id="twofa-disable-btn" style="display:none" data-action="showDisableForm">Désactiver</button>
+                  <button type="button" class="btn btn--outline" id="twofa-enable-btn" hidden data-action="startSetup">Activer</button>
+                  <button type="button" class="btn btn--outline" id="twofa-disable-btn" hidden data-action="showDisableForm">Désactiver</button>
                 </div>
               </div>
+              <div class="form-msg form-msg--error" id="twofa-start-error" role="alert"></div>
 
-              <!-- Panneau d'activation (QR code + confirmation) -->
-              <div class="twofa-setup-panel" id="twofa-setup-panel" style="display:none">
-                <p style="font-size:0.9rem;font-weight:600;margin-bottom:0.5rem">Configurer l'application d'authentification</p>
-                <p style="font-size:0.8rem;color:var(--muted-fg);margin-bottom:0">Scanne ce QR code avec ton application d'authentification.</p>
+              <!-- Activation : QR code puis code de confirmation -->
+              <form class="twofa-setup-panel" id="twofa-setup-panel" hidden novalidate>
+                <h3 class="panel-title">Configurer l'application d'authentification</h3>
+                <p class="recovery-text">Scanne ce QR code avec ton application d'authentification.</p>
                 <div class="qr-wrap">
                   <img id="twofa-qr" src="" alt="QR code à scanner avec ton application d'authentification" width="180" height="180">
-                  <div>
-                    <p class="secret-hint" style="margin-bottom:0.375rem">Ou entre-le à la main :</p>
+                  <div class="qr-wrap__manual">
+                    <p class="secret-hint">Ou entre-le à la main :</p>
                     <div class="secret-code" id="twofa-secret"></div>
-                    <p class="secret-hint" style="margin-top:0.375rem;margin-bottom:0">Réglages à choisir : SHA-256, 6 chiffres, 30 secondes.</p>
+                    <p class="secret-hint">Réglages à choisir : SHA-256, 6 chiffres, 30 secondes.</p>
                   </div>
                 </div>
-                <p style="font-size:0.85rem;margin-bottom:0.5rem">Entre le code affiché pour confirmer :</p>
-                <input id="twofa-confirm-code" type="text" inputmode="numeric" pattern="[0-9]{6}"
-                       placeholder="000000" maxlength="6" autocomplete="one-time-code"
-                       style="width:100%;box-sizing:border-box;background:var(--field-bg);border:1px solid var(--border);border-radius:8px;padding:0.625rem 0.875rem;font-size:1.1rem;font-family:inherit;color:var(--fg);outline:none;text-align:center;letter-spacing:0.4em;">
-                <button class="btn" style="width:100%;margin-top:0.75rem" data-action="confirmSetup">Confirmer</button>
+                <label for="twofa-confirm-code" class="field-label">Entre le code affiché pour confirmer</label>
+                <input id="twofa-confirm-code" class="input code-input" type="text" inputmode="numeric" pattern="[0-9]{6}"
+                       placeholder="000000" maxlength="6" autocomplete="one-time-code">
                 <div class="form-msg form-msg--error" id="setup-error" role="alert"></div>
-                <button class="btn btn--ghost" style="width:100%;margin-top:0.75rem" data-action="cancelSetup">Annuler</button>
-              </div>
+                <button type="submit" class="btn panel-btn">Confirmer</button>
+                <button type="button" class="btn btn--ghost panel-btn" data-action="cancelSetup">Annuler</button>
+              </form>
 
-              <!-- Confirmation de la désactivation -->
-              <div class="twofa-setup-panel" id="twofa-disable-panel" style="display:none">
-                <p style="font-size:0.9rem;font-weight:600;margin-bottom:0.75rem">Désactiver la 2FA</p>
+              <!-- Désactivation : demande le mot de passe -->
+              <form class="twofa-setup-panel" id="twofa-disable-panel" hidden novalidate>
+                <h3 class="panel-title">Désactiver la 2FA</h3>
                 <div class="field">
                   <label for="disable-password">Mot de passe actuel</label>
                   <input id="disable-password" type="password" autocomplete="current-password">
                 </div>
                 <div class="form-msg form-msg--error" id="disable-error" role="alert"></div>
-                <button class="btn" style="width:100%;margin-top:0.25rem" data-action="confirmDisable">Confirmer la désactivation</button>
-                <button class="btn btn--ghost" style="width:100%;margin-top:0.5rem" data-action="cancelDisable">Annuler</button>
-              </div>
+                <button type="submit" class="btn panel-btn">Confirmer la désactivation</button>
+                <button type="button" class="btn btn--ghost panel-btn" data-action="cancelDisable">Annuler</button>
+              </form>
 
               <div class="form-msg form-msg--success" id="twofa-success" role="status"></div>
             </div>
@@ -301,34 +286,32 @@
 
         <!-- Clé de secours (propriétaire seulement) -->
         <section class="block" id="recovery-section" hidden aria-labelledby="recovery-title">
-          <h2 class="block__title" id="recovery-title">Clé de secours</h2>
+          <div class="label-row block__head">
+            <h2 class="block__title" id="recovery-title">Clé de secours</h2>
+            <button type="button" class="help-btn" data-action="toggleHelp" aria-expanded="false" aria-controls="recovery-help"><span aria-hidden="true">?</span><span class="sr-only">À quoi sert la clé de secours ?</span></button>
+          </div>
+          <div class="block__help" id="recovery-help" hidden>
+            <p class="row__desc" id="recovery-status">…</p>
+            <p class="row__desc">
+              Elle permet de récupérer les données de l'organisation si la clé maîtresse
+              du serveur est perdue. Cléa ne la garde pas : seule ta copie existe.
+            </p>
+            <p class="row__desc">
+              La clé de sauvegarde, elle, se gère dans <a href="/sauvegardes">Sauvegardes</a>.
+            </p>
+          </div>
 
-          <div class="row row--top">
-            <div class="row__head">
-              <p class="row__label">Statut</p>
-              <p class="row__desc">
-                Elle permet de récupérer les données chiffrées de l'organisation si la clé maîtresse
-                du serveur est perdue. Cléa ne la garde pas : seule ta copie existe.
-              </p>
-              <p class="row__desc">
-                La clé de sauvegarde, elle, se gère dans <a href="/sauvegardes">Sauvegardes</a>.
-              </p>
-            </div>
+          <div class="row row--top row--full">
             <div class="row__body">
-              <div class="status-line">
-                <div class="status-badge on">
-                  <span class="status-dot on" aria-hidden="true"></span>
-                  <span>En place, <span id="recovery-date">…</span></span>
+              <div class="callout callout--warning host-hint" id="recovery-host-hint" role="note" hidden>
+                <div class="callout__body">
+                  <p class="callout__label">Ta clé de secours a été recréée par la personne qui gère ou maintient le serveur.</p>
+                  <p>
+                    Ton ancienne clé ne marche plus : demande-lui la nouvelle si elle ne te l'a pas encore donnée.
+                    Si tu n'étais pas au courant, contacte-la. Une fois que tu l'as, tu peux la remplacer avec
+                    le bouton «&nbsp;Remplacer ma clé&nbsp;», pour être la seule personne à la connaître.
+                  </p>
                 </div>
-              </div>
-
-              <div class="host-hint" id="recovery-host-hint" role="note">
-                <p>
-                  Ta clé de secours a été recréée par la personne qui gère ou maintient le serveur.
-                  Ton ancienne clé ne marche plus : demande-lui la nouvelle si elle ne te l'a pas encore donnée.
-                  Si tu n'étais pas au courant, contacte-la. Une fois que tu l'as, tu peux la remplacer avec
-                  le bouton «&nbsp;Remplacer ma clé&nbsp;», pour être la seule personne à la connaître.
-                </p>
                 <button type="button" class="host-hint__close" data-action="dismissNotice"
                         aria-label="Fermer cet avertissement">×</button>
               </div>
@@ -347,8 +330,8 @@
                           autocomplete="off" autocapitalize="off" placeholder="CLEA-RECOVERY-KEY-…"></textarea>
                 <div class="form-msg form-msg--error" id="verify-error" role="alert"></div>
                 <div class="form-msg form-msg--success" id="verify-success" role="status"></div>
-                <button type="button" class="btn" style="width:100%;margin-top:0.75rem" data-action="confirmVerify">Vérifier</button>
-                <button type="button" class="btn btn--ghost" style="width:100%;margin-top:0.5rem" data-action="cancelVerify">Fermer</button>
+                <button type="button" class="btn panel-btn" data-action="confirmVerify">Vérifier</button>
+                <button type="button" class="btn btn--ghost panel-btn" data-action="cancelVerify">Fermer</button>
               </div>
 
               <!-- Remplacer la clé : demande la clé actuelle et le mot de passe -->
@@ -366,8 +349,8 @@
                   <input id="replace-password" type="password" autocomplete="current-password">
                 </div>
                 <div class="form-msg form-msg--error" id="replace-error" role="alert"></div>
-                <button type="button" class="btn" style="width:100%;margin-top:0.75rem" data-action="confirmReplace">Remplacer</button>
-                <button type="button" class="btn btn--ghost" style="width:100%;margin-top:0.5rem" data-action="cancelReplace">Annuler</button>
+                <button type="button" class="btn panel-btn" data-action="confirmReplace">Remplacer</button>
+                <button type="button" class="btn btn--ghost panel-btn" data-action="cancelReplace">Annuler</button>
               </div>
 
               <!-- Nouvelle clé, montrée une fois -->
@@ -382,11 +365,11 @@
                 </p>
                 <details class="keys-explainer">
                   <summary class="keys-explainer__title">Comment marchent les clés de Cléa ?</summary>
-                  <p>Cléa utilise un système tri-clés pour chiffrer tes données. Chaque clé a un nom qui lui est propre et un rôle unique.</p>
-                  <p><strong>La clé de l'organisation</strong> permet de chiffrer tes données sensibles qui sont stockées dans Cléa. Cette clé est directement enfermée et chiffrée par la clé maîtresse et celle de secours dans la base, personne ne peut la voir. Elle peut être ouverte avec la clé maîtresse ou celle de secours. Pour savoir en détail quelles sont les données qui sont chiffrées, tu peux consulter <a href="https://github.com/Citizenfive-fr/Clea/wiki/Chiffrement" target="_blank" rel="noopener noreferrer">la page du wiki sur le chiffrement (s'ouvre dans un nouvel onglet)</a>.</p>
-                  <p><strong>La clé maîtresse</strong> est essentielle pour le bon fonctionnement quotidien de Cléa car elle permet d'ouvrir la clé de l'organisation et donc de déchiffrer le contenu chiffré. Cette clé doit être gardée par la personne qui gère et maintient le serveur où Cléa est hébergée. Cléa doit pouvoir accéder à cette clé au moment où il est nécessaire de déchiffrer le contenu. Il est conseillé de faire une copie de cette clé en dehors du serveur.</p>
-                  <p><strong>La clé de secours</strong> fait office de double de secours pour ouvrir la clé de l'organisation si tu as perdu la clé maîtresse. Il est fortement conseillé que tu gardes cette clé toi-même et que tu ne l'utilises qu'en cas de besoin dans Cléa.</p>
-                  <p>Dans le cas où la clé maîtresse et la clé de secours sont perdues, il ne sera plus possible de déchiffrer le contenu sensible.</p>
+                  <p>Cléa protège tes données avec trois clés.</p>
+                  <p><strong>La clé de l'organisation</strong> chiffre tes données. Elle n'est jamais enregistrée en clair : elle est verrouillée par les deux clés suivantes. <a href="https://github.com/Citizenfive-fr/Clea/wiki/Chiffrement" target="_blank" rel="noopener noreferrer">Voir ce qui est chiffré<span class="sr-only"> (s'ouvre dans un nouvel onglet)</span></a>.</p>
+                  <p><strong>La clé maîtresse</strong> ouvre la clé de l'organisation au quotidien. La personne qui gère le serveur la garde, avec une copie en dehors du serveur.</p>
+                  <p><strong>La clé de secours</strong> ouvre aussi la clé de l'organisation, si la clé maîtresse est perdue. Garde-la toi-même et ne t'en sers qu'en cas de besoin.</p>
+                  <p>Si ces deux clés sont perdues, toutes les données de l'organisation deviennent illisibles, définitivement.</p>
                 </details>
                 <label for="newkey" class="field-label">Nouvelle clé de secours</label>
                 <textarea id="newkey" class="recovery-key" rows="4" readonly
@@ -397,8 +380,8 @@
                   <input type="checkbox" id="newkey-saved" aria-describedby="newkey-hint">
                   <span>J'ai sauvegardé cette clé dans un endroit sûr</span>
                 </label>
-                <p id="newkey-hint" class="hint" style="margin-top:0.5rem">Coche la case pour terminer.</p>
-                <button type="button" class="btn" id="newkey-done" style="width:100%;margin-top:0.75rem" data-action="finishNewKey" disabled>Terminer</button>
+                <p id="newkey-hint" class="hint hint--spaced">Coche la case pour terminer.</p>
+                <button type="button" class="btn panel-btn" id="newkey-done" data-action="finishNewKey" disabled>Terminer</button>
               </div>
 
               <details class="help-details">
@@ -411,7 +394,7 @@
                   <dt>La personne qui gère ou maintient le serveur veut changer la clé maîtresse</dt>
                   <dd>Elle lance <code>clea rotate-key</code>. Ta clé de secours ne change pas.</dd>
                   <dt>Les deux clés sont perdues</dt>
-                  <dd>Les données chiffrées ne peuvent plus être récupérées.</dd>
+                  <dd>Toutes les données de l'organisation deviennent illisibles, définitivement.</dd>
                 </dl>
               </details>
             </div>
@@ -419,7 +402,7 @@
         </section>
 
         <div class="logout">
-          <button class="btn btn--ghost logout-btn" data-action="logout">Se déconnecter</button>
+          <button type="button" class="btn btn--danger" data-action="logout">Se déconnecter</button>
         </div>
       </div>
 
@@ -460,28 +443,25 @@
       .catch(() => window.location.href = '/login');
 
     function renderTotpStatus() {
-      const badge    = document.getElementById('twofa-badge');
-      const dot      = document.getElementById('twofa-dot');
-      const badgeTxt = document.getElementById('twofa-badge-text');
+      const status = document.getElementById('twofa-status');
       const enableBtn  = document.getElementById('twofa-enable-btn');
       const disableBtn = document.getElementById('twofa-disable-btn');
 
       if (totpEnabled) {
-        badge.className = 'status-badge on';
-        dot.className = 'status-dot on';
-        badgeTxt.textContent = 'Activée';
-        enableBtn.style.display = 'none';
-        disableBtn.style.display = '';
+        status.textContent = 'Activée';
+        status.className = 'row__value state-on';
+        enableBtn.hidden = true;
+        disableBtn.hidden = false;
       } else {
-        badge.className = 'status-badge off';
-        dot.className = 'status-dot off';
-        badgeTxt.textContent = 'Non activée';
-        enableBtn.style.display = '';
-        disableBtn.style.display = 'none';
+        status.textContent = 'Non activée';
+        status.className = 'row__value state-off';
+        enableBtn.hidden = false;
+        disableBtn.hidden = true;
       }
     }
 
     async function startSetup() {
+      byId('twofa-start-error').textContent = '';
       document.getElementById('twofa-enable-btn').disabled = true;
       try {
         const res = await fetch('/api/auth/2fa/setup', { method: 'POST' });
@@ -489,10 +469,10 @@
         const data = await res.json();
         document.getElementById('twofa-qr').src = 'data:image/svg+xml,' + encodeURIComponent(data.qr);
         document.getElementById('twofa-secret').textContent = data.secret;
-        document.getElementById('twofa-setup-panel').style.display = '';
+        document.getElementById('twofa-setup-panel').hidden = false;
         document.getElementById('twofa-confirm-code').focus();
       } catch (e) {
-        alert(e.message);
+        byId('twofa-start-error').textContent = e.message;
       } finally {
         document.getElementById('twofa-enable-btn').disabled = false;
       }
@@ -515,7 +495,7 @@
         if (res.status === 204) {
           totpEnabled = true;
           document.getElementById('twofa-required').hidden = true;
-          document.getElementById('twofa-setup-panel').style.display = 'none';
+          document.getElementById('twofa-setup-panel').hidden = true;
           document.getElementById('twofa-confirm-code').value = '';
           renderTotpStatus();
           const ok = document.getElementById('twofa-success');
@@ -534,13 +514,13 @@
     }
 
     function cancelSetup() {
-      document.getElementById('twofa-setup-panel').style.display = 'none';
+      document.getElementById('twofa-setup-panel').hidden = true;
       document.getElementById('twofa-confirm-code').value = '';
       document.getElementById('setup-error').textContent = '';
     }
 
     function showDisableForm() {
-      document.getElementById('twofa-disable-panel').style.display = '';
+      document.getElementById('twofa-disable-panel').hidden = false;
       document.getElementById('disable-password').focus();
     }
 
@@ -560,7 +540,7 @@
         });
         if (res.status === 204) {
           totpEnabled = false;
-          document.getElementById('twofa-disable-panel').style.display = 'none';
+          document.getElementById('twofa-disable-panel').hidden = true;
           document.getElementById('disable-password').value = '';
           renderTotpStatus();
           const ok = document.getElementById('twofa-success');
@@ -579,15 +559,14 @@
     }
 
     function cancelDisable() {
-      document.getElementById('twofa-disable-panel').style.display = 'none';
+      document.getElementById('twofa-disable-panel').hidden = true;
       document.getElementById('disable-password').value = '';
       document.getElementById('disable-error').textContent = '';
     }
 
-    // Touche Entrée acceptée dans le champ de confirmation du code 2FA
-    document.getElementById('twofa-confirm-code').addEventListener('keydown', e => {
-      if (e.key === 'Enter') confirmSetup();
-    });
+    // Formulaires de la 2FA (Entrée ou bouton de validation)
+    byId('twofa-setup-panel').addEventListener('submit', e => { e.preventDefault(); confirmSetup(); });
+    byId('twofa-disable-panel').addEventListener('submit', e => { e.preventDefault(); confirmDisable(); });
 
     // Formulaire du nom d'utilisateur
     document.getElementById('username-form').addEventListener('submit', async e => {
@@ -661,7 +640,7 @@
         });
 
         if (res.status === 204) {
-          okEl.textContent = 'Mot de passe mis à jour. Tu vas être déconnecté(e)…';
+          okEl.textContent = 'Mot de passe mis à jour. Tu vas devoir te reconnecter…';
 
           e.target.reset();
           setTimeout(() => window.location.href = '/login', 2000);
@@ -693,17 +672,17 @@
         const res = await fetch('/api/recovery-key');
         if (!res.ok) return;
         const data = await res.json();
-        const how = {
-          'setup': 'créée au setup',
-          'profile': 'remplacée dans Mon profil',
-          'recover': "recréée par la personne qui gère le serveur, lors d'une récupération de la clé maîtresse",
-          'new-recovery-key': "recréée par la personne qui gère le serveur",
-        }[data.source] || 'créée';
-        byId('recovery-date').textContent = data.created_at
-          ? how + ' le ' + new Date(data.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
-          : how + ', date inconnue';
+        // « Créée le 9 décembre 2026, au premier lancement de Cléa. »
+        const date = data.created_at ? ' le ' + formatDay(data.created_at) : '';
+        byId('recovery-status').textContent = {
+          'setup': `Créée${date}, au premier lancement de Cléa.`,
+          'profile': `Remplacée${date} dans Mon profil.`,
+          'recover': `Recréée${date} par la personne qui gère le serveur, lors d'une récupération de la clé maîtresse.`,
+          'new-recovery-key': `Recréée${date} par la personne qui gère le serveur.`,
+        }[data.source] || `Créée${date}.`;
+        byId('recovery-status').className = 'row__desc ' + (data.notice === true ? 'state-off' : 'state-on');
         // Recréée sur le serveur et pas encore vue par le propriétaire
-        byId('recovery-host-hint').classList.toggle('visible', data.notice === true);
+        byId('recovery-host-hint').hidden = data.notice !== true;
         byId('recovery-section').hidden = false;
         byId('toc-recovery').hidden = false;
         updateToc();
@@ -716,7 +695,7 @@
     }
 
     function hideNotice() {
-      byId('recovery-host-hint').classList.remove('visible');
+      byId('recovery-host-hint').hidden = true;
       document.querySelector('.notice-toast')?.remove();
     }
 
@@ -833,8 +812,7 @@
       byId('recovery-title').focus();
     }
 
-    // « Sur cette page » : marque le bloc qui prend le plus de place à l'écran. Le dernier bloc
-    // ne remplit parfois jamais l'écran : en bas de la page, c'est lui qui gagne.
+    // « Sur cette page » : marque le bloc le plus visible (le premier tout en haut, le dernier tout en bas)
     const tocLinks = [...document.querySelectorAll('.toc a')];
     function markToc(id) {
       tocLinks.forEach((a) => {
@@ -847,11 +825,13 @@
       if (Date.now() < tocLockUntil) return;
       const blocks = [...document.querySelectorAll('.block')].filter((b) => !b.hidden);
       if (!blocks.length) return;
+      const atTop = window.scrollY < 2;
       const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       // Le bloc qui prend le plus de place à l'écran est celui qu'on lit
       let current = blocks[0];
       let best = -1;
-      if (atBottom) current = blocks[blocks.length - 1];
+      if (atTop) current = blocks[0];
+      else if (atBottom) current = blocks[blocks.length - 1];
       else blocks.forEach((block) => {
         const r = block.getBoundingClientRect();
         const visible = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
@@ -876,14 +856,14 @@
 
     // La CSP bloque les gestionnaires en ligne : un seul écouteur délégué à la place
     const actions = {
-      startSetup, showDisableForm, confirmSetup, cancelSetup, confirmDisable, cancelDisable, logout,
+      startSetup, showDisableForm, cancelSetup, cancelDisable, logout,
       showVerifyForm, cancelVerify, confirmVerify, showReplaceForm, cancelReplace, confirmReplace,
-      copyNewKey, finishNewKey, dismissNotice,
+      copyNewKey, finishNewKey, dismissNotice, toggleHelp,
     };
     document.addEventListener('click', (e) => {
       const el = e.target.closest('[data-action]');
       const fn = el && actions[el.dataset.action];
-      if (fn) fn();
+      if (fn) fn(el);
     });
   </script>
   <script src="/js/recovery-notice.js"></script>

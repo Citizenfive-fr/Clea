@@ -326,13 +326,23 @@ fn owner_hidden(role: &str) -> &'static str {
     }
 }
 
+/// Nom affiché en bas de la barre latérale, échappé (« Mon profil » s'il est illisible).
+async fn sidebar_name(state: &AppState, user: &PageUser) -> String {
+    display_name(state, user)
+        .await
+        .map(|n| escape_html(&n))
+        .unwrap_or_else(|| "Mon profil".into())
+}
+
 /// Pages réservées aux propriétaires et aux admins : un membre est renvoyé au tableau de bord.
 async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Response {
     match get_user(state, headers).await {
         None => Redirect::to("/login").into_response(),
         Some(user) if user.needs_2fa => Redirect::to(PROFILE_FOR_2FA).into_response(),
         Some(PageUser { role, .. }) if role == "member" => Redirect::to("/app").into_response(),
-        Some(PageUser { role, .. }) => {
+        Some(user) => {
+            let name = sidebar_name(state, &user).await;
+            let role = user.role;
             let notice = if role == "owner" {
                 RECOVERY_NOTICE_TAG
             } else {
@@ -345,6 +355,7 @@ async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
                     ("{{TEAM_HIDDEN}}", ""),
                     ("{{OWNER_HIDDEN}}", owner_hidden(&role)),
                     (RECOVERY_NOTICE_TAG, notice),
+                    ("{{ACCOUNT_NAME}}", &name),
                 ],
             )
             .await
@@ -353,12 +364,13 @@ async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
 }
 
 async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Response {
-    let Some(PageUser {
-        role, needs_2fa, ..
-    }) = get_user(state, headers).await
-    else {
+    let Some(user) = get_user(state, headers).await else {
         return Redirect::to("/login").into_response();
     };
+    let name = sidebar_name(state, &user).await;
+    let PageUser {
+        role, needs_2fa, ..
+    } = user;
     // 2FA obligatoire pas encore activée : seule Mon profil est accessible, pour l'activer
     if needs_2fa && file != "profile.html" {
         return Redirect::to(PROFILE_FOR_2FA).into_response();
@@ -377,6 +389,7 @@ async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
             ("{{TEAM_HIDDEN}}", team_hidden),
             ("{{OWNER_HIDDEN}}", owner_hidden(&role)),
             (RECOVERY_NOTICE_TAG, notice),
+            ("{{ACCOUNT_NAME}}", &name),
         ],
     )
     .await

@@ -23,3 +23,10 @@ function formatDay(value) {
 function readJson(res) {
   return res.json().catch(() => ({}));
 }
+
+// Bouton d'aide « ? » : affiche ou cache le texte désigné par aria-controls.
+function toggleHelp(btn) {
+  const open = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(open));
+  byId(btn.getAttribute('aria-controls')).hidden = !open;
+}

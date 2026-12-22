@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Administration — Cléa</title>
+  <title>Organisation - Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
@@ -15,15 +15,24 @@
 
     /* État de la sécurité */
     .overview { display: grid; gap: 0.9rem; margin: 0; }
-    .overview div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 0.25rem 1rem; }
+    .overview div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto; gap: 0.25rem 1rem; align-items: baseline; }
+    .overview__action { justify-self: end; }
+    .overview a { font-size: 0.875rem; color: var(--brand-teal); text-decoration: underline; text-underline-offset: 2px; }
+    .overview a:hover { color: var(--fg); }
+    .overview a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
     .overview dt { color: var(--soft-fg); font-size: 0.875rem; }
     .overview dd { margin: 0; font-size: 0.925rem; line-height: 1.5; }
-    @media (max-width: 560px) { .overview div { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 560px) {
+      .overview div { grid-template-columns: minmax(0, 1fr); }
+      .overview__action { justify-self: start; }
+    }
 
     /* Formulaire des réglages */
     .settings { display: grid; gap: 1.25rem; }
     .settings fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 1.25rem; min-width: 0; }
     .settings label { font-size: 0.875rem; font-weight: 500; display: block; margin-bottom: 0.375rem; }
+    .settings .label-row { margin-bottom: 0.375rem; }
+    .settings .label-row label, .check label { margin-bottom: 0; }
     .settings input[type="text"], .settings input[type="number"] {
       width: 100%; max-width: 24rem; box-sizing: border-box; background: var(--field-bg);
       border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.625rem 0.875rem;
@@ -37,9 +46,6 @@
     .check input { width: 1.15rem; height: 1.15rem; margin-top: 0.15rem; flex-shrink: 0; }
     .check label { margin-bottom: 0; }
     .readonly-note { font-size: 0.875rem; color: var(--soft-fg); margin-bottom: 1rem; }
-    .error-msg { color: var(--danger-fg); font-size: 0.85rem; }
-    .error-msg:empty, .ok-msg:empty { display: none; }
-    .ok-msg { color: var(--success-fg); font-size: 0.85rem; }
     .settings .btn { justify-self: start; }
 
   </style>
@@ -58,8 +64,7 @@
       <main class="main" id="main">
     <div class="page-wrap">
       <header class="page-intro">
-        <p class="label">Administration</p>
-        <h1 class="page-intro__title">Ton organisation</h1>
+        <h1 class="page-intro__title">Organisation</h1>
         <p class="page-intro__desc">
           L'état de la sécurité de ton organisation et ses réglages. Les réglages du serveur
           restent entre les mains de la personne qui l'héberge.
@@ -75,15 +80,18 @@
           </div>
           <div>
             <dt>Sauvegardes</dt>
-            <dd><span id="ov-backups">…</span> <a href="/sauvegardes">Voir les sauvegardes</a></dd>
+            <dd id="ov-backups">…</dd>
+            <dd class="overview__action"><a href="/sauvegardes">Voir les sauvegardes</a></dd>
           </div>
           <div>
             <dt>Clé de secours</dt>
             <dd id="ov-recovery">…</dd>
+            <dd class="overview__action" id="ov-recovery-action"></dd>
           </div>
           <div>
             <dt>Équipe</dt>
-            <dd><span id="ov-team">…</span> <a href="/team">Gérer l'équipe</a></dd>
+            <dd id="ov-team">…</dd>
+            <dd class="overview__action"><a href="/team">Gérer l'équipe</a></dd>
           </div>
         </dl>
       </section>
@@ -105,32 +113,42 @@
               <div class="check">
                 <input type="checkbox" id="require-2fa" aria-describedby="require-2fa-hint">
                 <label for="require-2fa">Rendre la double authentification obligatoire pour toute l'équipe</label>
+                <button type="button" class="help-btn" data-action="toggleHelp" aria-expanded="false" aria-controls="require-2fa-hint"><span aria-hidden="true">?</span><span class="sr-only">Que se passe-t-il si la 2FA est obligatoire ?</span></button>
               </div>
-              <p class="hint" id="require-2fa-hint">
+              <p class="hint" id="require-2fa-hint" hidden>
                 Une personne sans 2FA ne pourra plus qu'ouvrir Mon profil pour l'activer.
               </p>
             </div>
 
             <div>
-              <label for="session-hours">Durée d'une session, en heures</label>
+              <div class="label-row">
+                <label for="session-hours">Durée d'une session, en heures</label>
+                <button type="button" class="help-btn" data-action="toggleHelp" aria-expanded="false" aria-controls="session-hours-hint"><span aria-hidden="true">?</span><span class="sr-only">Durées possibles pour une session</span></button>
+              </div>
               <input type="number" id="session-hours" inputmode="numeric" step="1" aria-describedby="session-hours-hint">
-              <p class="hint" id="session-hours-hint"></p>
+              <p class="hint" id="session-hours-hint" hidden></p>
             </div>
 
             <div>
-              <label for="invitation-hours">Durée de validité d'une invitation, en heures</label>
+              <div class="label-row">
+                <label for="invitation-hours">Durée de validité d'une invitation, en heures</label>
+                <button type="button" class="help-btn" data-action="toggleHelp" aria-expanded="false" aria-controls="invitation-hours-hint"><span aria-hidden="true">?</span><span class="sr-only">Durées possibles pour une invitation</span></button>
+              </div>
               <input type="number" id="invitation-hours" inputmode="numeric" step="1" aria-describedby="invitation-hours-hint">
-              <p class="hint" id="invitation-hours-hint"></p>
+              <p class="hint" id="invitation-hours-hint" hidden></p>
             </div>
 
             <div>
-              <label for="audit-months">Conservation du journal d'audit, en mois</label>
+              <div class="label-row">
+                <label for="audit-months">Conservation du journal d'audit, en mois</label>
+                <button type="button" class="help-btn" data-action="toggleHelp" aria-expanded="false" aria-controls="audit-months-hint"><span aria-hidden="true">?</span><span class="sr-only">Durées possibles pour le journal d'audit</span></button>
+              </div>
               <input type="number" id="audit-months" inputmode="numeric" step="1" required aria-describedby="audit-months-hint">
-              <p class="hint" id="audit-months-hint"></p>
+              <p class="hint" id="audit-months-hint" hidden></p>
             </div>
 
-            <p class="error-msg" id="settings-error" role="alert"></p>
-            <p class="ok-msg" id="settings-ok" role="status" aria-live="polite"></p>
+            <p class="form-msg form-msg--error" id="settings-error" role="alert"></p>
+            <p class="form-msg form-msg--success" id="settings-ok" role="status" aria-live="polite"></p>
             <button type="submit" class="btn btn--primary" id="settings-save">Enregistrer</button>
           </fieldset>
         </form>
@@ -143,6 +161,11 @@
 
   <script src="/js/common.js"></script>
   <script>
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action="toggleHelp"]');
+      if (btn) toggleHelp(btn);
+    });
+
     let org = null;
 
     function plural(n, one, many) { return `${n} ${n > 1 ? many : one}`; }
@@ -178,7 +201,7 @@
         const link = document.createElement('a');
         link.href = '/profile#recovery-section';
         link.textContent = 'La vérifier dans Mon profil';
-        byId('ov-recovery').append(' ', link);
+        byId('ov-recovery-action').append(link);
       }
 
       // Settings
@@ -203,6 +226,11 @@
       byId('readonly-note').hidden = org.can_edit;
       byId('settings-save').hidden = !org.can_edit;
       byId('settings-fields').disabled = !org.can_edit;
+      // Lecture seule : les « ? » sont désactivés avec le reste, donc les aides s'affichent directement
+      if (!org.can_edit) {
+        document.querySelectorAll('#settings-fields .hint').forEach((p) => { p.hidden = false; });
+        document.querySelectorAll('#settings-fields .help-btn').forEach((b) => { b.hidden = true; });
+      }
       // Sans sa propre 2FA, la propriétaire ne peut pas la rendre obligatoire
       if (org.can_edit && !org.my_2fa && !org.require_2fa) {
         byId('require-2fa').disabled = true;

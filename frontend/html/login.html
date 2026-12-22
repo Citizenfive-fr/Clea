@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Connexion à Cléa</title>
+  <title>Connexion - Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
@@ -21,31 +21,8 @@
     }
     .login-logo { display: block; width: 2.75rem; height: 2.75rem; margin-bottom: 1.25rem; }
     .login-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.75rem; }
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 0.375rem;
-      margin-bottom: 1rem;
-    }
-    .field label {
-      font-size: 0.875rem;
-      color: var(--fg);
-      font-weight: 500;
-    }
-    .field input {
-      background: var(--field-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.625rem 0.875rem;
-      font-size: 0.9rem;
-      font-family: inherit;
-      color: var(--fg);
-      outline: none;
-      transition: border-color 0.15s;
-    }
-    .field input:focus { border-color: var(--primary); }
-    .field input::placeholder { color: var(--muted-fg); }
-    .totp-input {
+    #login-info { margin: -0.75rem 0 1.25rem; }
+    .field .totp-input {
       text-align: center;
       font-size: 1.5rem;
       letter-spacing: 0.4em;
@@ -97,6 +74,7 @@
       <!-- Étape 1 : identifiants -->
       <div id="step-credentials">
         <h1 class="login-title">Connexion</h1>
+        <p class="form-msg form-msg--success" id="login-info" role="status"></p>
 
         <form id="login-form" novalidate>
           <div class="field">
@@ -139,6 +117,11 @@
   <script src="/js/common.js"></script>
   <script>
     let pendingToken = null;
+
+    // Arrivée depuis une invitation acceptée (texte fixe, le paramètre n'est pas affiché)
+    if (new URLSearchParams(window.location.search).get('compte') === 'active') {
+      byId('login-info').textContent = 'Compte activé. Tu peux te connecter.';
+    }
 
     const stepCreds = document.getElementById('step-credentials');
     const stepTotp  = document.getElementById('step-totp');
