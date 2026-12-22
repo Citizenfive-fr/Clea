@@ -3,16 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Journal d'audit — Cléa</title>
+  <title>Journal d'audit - Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
     .page-wrap { max-width: 900px; margin: 0 auto; padding: 1rem 0 2rem; }
     .journal-section { margin-top: 1.5rem; padding: 1.5rem; }
-    .journal-status { font-size: 0.95rem; margin-bottom: 1rem; }
-    .journal-status--ok { color: var(--success-fg); }
-    .journal-status--bad { color: var(--danger-fg); font-weight: 600; }
-    .journal-status--info { color: var(--soft-fg); }
+    .journal-status { font-size: 0.95rem; margin: 0 0 1rem; }
+    .journal-status strong { font-weight: 700; }
     .ack { margin-bottom: 1.25rem; }
     .ack-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; margin-top: 0.75rem; }
     .ack-form label { font-size: 0.8rem; color: var(--soft-fg); display: block; margin-bottom: 0.25rem; }
@@ -21,8 +19,12 @@
       padding: 0.5rem 0.625rem; font-size: 0.875rem; font-family: inherit; color: var(--fg);
     }
     .ack-form input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 1px; }
-    .error-msg { color: var(--danger-fg); font-size: 0.85rem; width: 100%; }
-    .error-msg:empty { display: none; }
+    #ack-error { width: 100%; margin-top: 0; }
+    .ack .hint { margin-top: 0.5rem; }
+    #f-hash { font-family: var(--font-mono); width: 14rem; }
+    #hash-help { margin: -0.5rem 0 1rem; }
+    .filters .label-row { margin-bottom: 0.25rem; }
+    .filters .label-row label { margin-bottom: 0; }
     .journal-scroll { overflow-x: auto; }
     .journal { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
     .journal th { text-align: left; font-weight: 500; color: var(--soft-fg); padding: 0.5rem 0.75rem 0.5rem 0; }
@@ -52,7 +54,7 @@
 <body>
   <a href="#main" class="sr-only sr-only--focusable">Aller au contenu</a>
   <div class="page">
-    <div class="animated-bg" aria-hidden="true">
+    <div class="aurora-bg" aria-hidden="true">
       <div class="orb orb--cyan"></div>
       <div class="orb orb--pink"></div>
       <div class="orb orb--teal"></div>
@@ -63,14 +65,8 @@
       <main class="main" id="main">
     <div class="page-wrap">
       <header class="page-intro">
-        <p class="label">Administration</p>
         <h1 class="page-intro__title">Journal d'audit</h1>
-        <p class="page-intro__desc">
-          Les actions sensibles faites dans Cléa : connexions et échecs de connexion, comptes,
-          double authentification, clés et réglages. Chaque entrée est liée à la précédente : une
-          entrée supprimée, déplacée ou modifiée est repérée. Visible seulement par la personne
-          propriétaire.
-        </p>
+        <p class="page-intro__desc">Les actions sensibles faites dans Cléa : connexions, comptes, 2FA, clés et réglages. Toute modification du journal est repérée.</p>
       </header>
 
       <section class="journal-section card" aria-labelledby="journal-title" aria-busy="true" id="journal-section">
@@ -84,9 +80,9 @@
               <input type="password" id="ack-password" autocomplete="current-password" required>
             </div>
             <button type="submit" class="btn btn--primary">Confirmer le constat</button>
-            <p class="error-msg" id="ack-error" role="alert"></p>
+            <p class="form-msg form-msg--error" id="ack-error" role="alert"></p>
           </form>
-          <p class="hint" style="margin-top: 0.5rem">
+          <p class="hint">
             Le constat est noté dans le journal. Une nouvelle rupture après lui redéclenchera l'alerte.
           </p>
         </div>
@@ -111,9 +107,12 @@
             </select>
           </div>
           <div>
-            <label for="f-hash">Empreinte</label>
+            <div class="label-row">
+              <label for="f-hash">Empreinte</label>
+              <button type="button" class="help-btn" data-action="toggleHelp" aria-expanded="false" aria-controls="hash-help"><span aria-hidden="true">?</span><span class="sr-only">À quoi sert l'empreinte ?</span></button>
+            </div>
             <input type="text" id="f-hash" inputmode="text" autocomplete="off" spellcheck="false"
-                   maxlength="64" placeholder="8 caractères ou plus" aria-describedby="f-hash-hint" style="font-family: var(--font-mono); width: 14rem">
+                   maxlength="64" placeholder="8 caractères ou plus" aria-describedby="f-hash-hint">
             <span class="sr-only" id="f-hash-hint">Colle une empreinte, ou seulement son début : au moins 8 caractères.</span>
           </div>
           <div class="actions">
@@ -121,7 +120,7 @@
             <button type="button" class="btn btn--ghost" id="f-reset">Tout afficher</button>
           </div>
         </form>
-        <p class="hint" style="margin: -0.5rem 0 1rem">
+        <p class="hint" id="hash-help" hidden>
           De temps en temps, note hors de Cléa l'empreinte de l'entrée la plus récente (la première
           ligne, sans filtre). Si elle ne se retrouve plus un jour dans le journal, des entrées
           récentes ont été supprimées.
@@ -143,8 +142,8 @@
     </div>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
-    const byId = (id) => document.getElementById(id);
     let oldest = null; // numéro de l'entrée la plus ancienne affichée
     let shown = 0;
 
@@ -168,7 +167,7 @@
       }
       const hash = document.createElement('td');
       hash.className = 'hash';
-      hash.textContent = e.chain || '—';
+      hash.textContent = e.chain || 'aucune';
       tr.append(hash);
 
       // Intégrité : un symbole et sa couleur, avec un texte lu par les lecteurs d'écran
@@ -186,11 +185,11 @@
       return tr;
     }
 
-    // Heures proposées : « — » (pas de limite) puis 0 h à 23 h
+    // Heures proposées : « Toutes » (pas de limite) puis 0 h à 23 h
     for (const id of ['f-hour-from', 'f-hour-to']) {
       const none = document.createElement('option');
       none.value = '';
-      none.textContent = '—';
+      none.textContent = 'Toutes';
       byId(id).append(none);
       for (let h = 0; h < 24; h++) {
         const o = document.createElement('option');
@@ -230,38 +229,42 @@
       return ['f-from', 'f-to', 'f-hour-from', 'f-hour-to', 'f-person', 'f-hash'].some(id => byId(id).value !== '');
     }
 
+    // Statut du journal : icône, titre en gras, puis le détail
+    function setStatus(kind, title, detail) {
+      const status = byId('journal-status');
+      status.className = `journal-status form-msg form-msg--${kind}`;
+      status.replaceChildren(el('span', {}, el('strong', {}, title), ' ' + detail));
+    }
+
     async function load() {
       const params = filterParams();
       if (oldest !== null) params.set('before', String(oldest));
       const url = `/api/organization/audit?${params}`;
       const res = await fetch(url).catch(() => null);
       byId('journal-section').setAttribute('aria-busy', 'false');
-      if (!res || !res.ok) { byId('journal-status').textContent = 'Impossible de charger le journal.'; return; }
-      if (res.status === 400) {
-        const d = await res.json().catch(() => ({}));
+      if (res && res.status === 400) {
+        const d = await readJson(res);
         byId('journal-count').textContent = d.error || 'Filtre invalide.';
         return;
       }
+      if (!res || !res.ok) { setStatus('error', 'Impossible de charger le journal.', 'Réessaie plus tard.'); return; }
       const j = await res.json();
       fillPeople(j.people || []);
 
       if (oldest === null) {
-        const status = byId('journal-status');
         const ack = j.acknowledged;
+        const empty = j.entries.length === 0 && !isFiltered() ? ' Le journal est vide pour le moment.' : '';
         if (!j.intact) {
-          status.className = 'journal-status journal-status--bad';
-          status.textContent = `Attention : le journal a été modifié. La chaîne casse à l'entrée n° ${j.broken_at}.`;
+          setStatus('error', 'Le journal a été modifié.', `La chaîne casse à l'entrée n° ${j.broken_at}.`);
         } else if (ack) {
           const [date, time] = parts(ack.at);
-          status.className = 'journal-status journal-status--info';
-          status.textContent = `Journal intact depuis le constat de rupture du ${date} à ${time} par ${ack.by}`
-            + (ack.broken_seq ? ` (la chaîne cassait à l'entrée n° ${ack.broken_seq}).` : '.');
+          setStatus('success', 'Journal intact depuis le constat de rupture.',
+            `Constat du ${date} à ${time} par ${ack.by}`
+            + (ack.broken_seq ? `, la chaîne cassait à l'entrée n° ${ack.broken_seq}.` : '.'));
         } else {
-          status.className = 'journal-status journal-status--ok';
-          status.textContent = 'Journal intact : aucune entrée supprimée, déplacée ou modifiée.';
+          setStatus('success', 'Journal intact.', 'Aucune entrée supprimée, déplacée ou modifiée.' + empty);
         }
         byId('ack').hidden = j.intact;
-        if (j.entries.length === 0 && !isFiltered()) status.textContent += ' Le journal est vide pour le moment.';
       }
 
       byId('journal-rows').append(...j.entries.map(row));
@@ -311,7 +314,7 @@
       byId('ack-password').value = '';
       if (!res) { byId('ack-error').textContent = 'Impossible de contacter le serveur.'; return; }
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         byId('ack-error').textContent = d.error || 'Erreur.';
         byId('ack-password').focus();
         return;
@@ -323,6 +326,10 @@
     });
 
     byId('journal-more').addEventListener('click', load);
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action="toggleHelp"]');
+      if (btn) toggleHelp(btn);
+    });
     load();
   </script>
   <script src="/js/recovery-notice.js"></script>

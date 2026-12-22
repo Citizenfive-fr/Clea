@@ -1,13 +1,14 @@
-//! Key hierarchy: master key (chosen by the host) -> organization key -> data.
+//! Hiérarchie des clés : clé maîtresse (choisie par l'hébergeur) -> clé de l'organisation -> données.
 //!
-//! - The master key never touches the database. It only locks the organization keys.
-//! - Each organization has its own random 256-bit key, stored locked (`k1:` format).
-//!   It is the key that encrypts the data (`v2:` format).
-//! - The organization id is bound as associated data: a locked key or a value copied
-//!   to another organization fails to open.
+//! - La clé maîtresse ne va jamais en base. Elle sert seulement à verrouiller les clés des
+//!   organisations.
+//! - Chaque organisation a sa propre clé aléatoire de 256 bits, enregistrée verrouillée
+//!   (format `k1:`). C'est elle qui chiffre les données (format `v2:`).
+//! - L'id de l'organisation est lié comme donnée associée : une clé verrouillée ou une valeur
+//!   copiée dans une autre organisation ne s'ouvre pas.
 //!
-//! Formats: `k1:` / `v2:` + hex(nonce[12] || ciphertext+tag), AES-256-GCM.
-//! Keys come from the OS random source and are wiped from memory when dropped.
+//! Formats : `k1:` / `v2:` + hex(nonce[12] || texte chiffré + tag), AES-256-GCM.
+//! Les clés viennent de l'aléa du système et sont effacées de la mémoire à la fin.
 
 use aes_gcm::{
     aead::{Aead, Generate, KeyInit, Nonce, Payload},
@@ -26,7 +27,7 @@ const VALUE_PREFIX: &str = "v2:";
 const NONCE_LEN: usize = 12;
 pub const KEY_LEN: usize = 32;
 
-/// An opened organization key. No Debug/Display on purpose, so it cannot end up in logs.
+/// Une clé d'organisation ouverte. Pas de Debug ni de Display exprès : elle ne peut pas finir dans les logs.
 #[derive(Clone)]
 pub struct OrgKey(Zeroizing<[u8; KEY_LEN]>);
 
@@ -41,7 +42,7 @@ impl OrgKey {
         &self.0
     }
 
-    /// Rebuilds a key from its raw bytes (after unlocking it with the master or recovery key).
+    /// Reconstruit une clé à partir de ses octets (après l'avoir ouverte avec la clé maîtresse ou de secours).
     pub fn from_key_bytes(bytes: &[u8]) -> Result<Self, AppError> {
         if bytes.len() != KEY_LEN {
             return Err(internal("Clé de l'organisation invalide"));
@@ -51,7 +52,7 @@ impl OrgKey {
         Ok(Self(key))
     }
 
-    /// Encrypts a value for this organization (`aad` binds it to its row, e.g. a user id).
+    /// Chiffre une valeur pour cette organisation (`aad` la lie à sa ligne, ex. un id d'utilisateur).
     pub fn encrypt(&self, aad: &[u8], plaintext: &str) -> Result<String, AppError> {
         seal(&self.0, VALUE_PREFIX, aad, plaintext.as_bytes())
     }
@@ -62,7 +63,7 @@ impl OrgKey {
     }
 }
 
-/// Locks an organization key with the master key, for storage in the database.
+/// Verrouille une clé d'organisation avec la clé maîtresse, pour l'enregistrer en base.
 pub fn lock_org_key(master_key: &str, org_id: Uuid, key: &OrgKey) -> Result<String, AppError> {
     seal(
         &master_cipher_key(master_key),
@@ -72,7 +73,7 @@ pub fn lock_org_key(master_key: &str, org_id: Uuid, key: &OrgKey) -> Result<Stri
     )
 }
 
-/// Opens an organization key stored in the database.
+/// Ouvre une clé d'organisation enregistrée en base.
 pub fn unlock_org_key(master_key: &str, org_id: Uuid, locked: &str) -> Result<OrgKey, AppError> {
     let bytes = open(
         &master_cipher_key(master_key),
@@ -86,7 +87,7 @@ pub fn unlock_org_key(master_key: &str, org_id: Uuid, locked: &str) -> Result<Or
     OrgKey::from_key_bytes(&Zeroizing::new(bytes))
 }
 
-/// Returns the opened key of an organization, from the in-memory cache or the database.
+/// Renvoie la clé ouverte d'une organisation, depuis le cache en mémoire ou la base.
 pub async fn org_key(state: &AppState, org_id: Uuid) -> Result<OrgKey, AppError> {
     if let Some(key) = state
         .org_keys
@@ -114,8 +115,8 @@ pub async fn org_key(state: &AppState, org_id: Uuid) -> Result<OrgKey, AppError>
     Ok(key)
 }
 
-/// Startup check: every organization must have a key, and the master key must open it.
-/// Catches a changed master key or a database from an older beta before any request.
+/// Vérification au démarrage : chaque organisation doit avoir une clé, et la clé maîtresse doit
+/// l'ouvrir. Repère une clé maîtresse changée ou une base d'une ancienne bêta avant toute requête.
 pub async fn check_org_keys(db: &PgPool, master_key: &str) -> Result<(), String> {
     let rows = sqlx::query("SELECT id, locked_key, recovery_locked_key FROM organizations")
         .fetch_all(db)
@@ -147,8 +148,8 @@ pub async fn check_org_keys(db: &PgPool, master_key: &str) -> Result<(), String>
     Ok(())
 }
 
-/// Derives the AES key that locks organization keys from the master key, with HKDF-SHA256
-/// (RFC 5869). The master key must be random (64+ hex characters, checked in config.rs).
+/// Tire de la clé maîtresse la clé AES qui verrouille les clés des organisations, avec
+/// HKDF-SHA256 (RFC 5869). La clé maîtresse doit être aléatoire (64 caractères hex ou plus, vérifié dans config.rs).
 fn master_cipher_key(master_key: &str) -> Zeroizing<[u8; KEY_LEN]> {
     let hkdf = Hkdf::<Sha256>::new(Some(b"clea/master-key"), master_key.as_bytes());
     let mut okm = Zeroizing::new([0u8; KEY_LEN]);
@@ -157,7 +158,7 @@ fn master_cipher_key(master_key: &str) -> Zeroizing<[u8; KEY_LEN]> {
     okm
 }
 
-/// Fills a buffer from the operating system's random source (for keys and secrets).
+/// Remplit un tampon avec l'aléa du système (pour les clés et les secrets).
 pub fn fill_random(buf: &mut [u8]) {
     getrandom::fill(buf).expect("the OS random source must be available");
 }
@@ -182,14 +183,14 @@ fn open(key: &[u8; KEY_LEN], prefix: &str, aad: &[u8], stored: &str) -> Result<V
     open_bytes(key, aad, &data)
 }
 
-/// AES-256-GCM with a random nonce: returns nonce[12] || ciphertext+tag (raw bytes).
+/// AES-256-GCM avec un nonce aléatoire : renvoie nonce[12] || texte chiffré + tag (octets bruts).
 pub(crate) fn seal_bytes(
     key: &[u8; KEY_LEN],
     aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, AppError> {
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| internal("Clé invalide"))?;
-    // Random 96-bit nonce from the OS random source (getrandom)
+    // Nonce aléatoire de 96 bits, tiré de l'aléa du système (getrandom)
     let nonce = Nonce::<Aes256Gcm>::generate();
     let ciphertext = cipher
         .encrypt(
@@ -205,7 +206,7 @@ pub(crate) fn seal_bytes(
     Ok(out)
 }
 
-/// Opens what `seal_bytes` made.
+/// Ouvre ce que `seal_bytes` a fait.
 pub(crate) fn open_bytes(
     key: &[u8; KEY_LEN],
     aad: &[u8],
@@ -250,7 +251,7 @@ pub(crate) fn from_hex(s: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    // Made with aes-gcm 0.10 and hkdf 0.12: updates must keep opening existing data.
+    // Fait avec aes-gcm 0.10 et hkdf 0.12 : les mises à jour doivent continuer d'ouvrir les données existantes.
     const REF_MASTER: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
     const REF_ORG: &str = "11111111-2222-3333-4444-555555555555";
     const REF_LOCKED: &str = "k1:4abf1ecc62f0819ddfbc6a87d1ab391537fcea00dc0990e9c80f10715c76904e11361b91cfbeae48efc0b60ef29b0e6650edf74d274c1792b8cb6335";
@@ -314,7 +315,7 @@ mod tests {
         assert!(key.decrypt(b"x", &tampered).is_err());
         assert!(key.decrypt(b"x", "plaintext").is_err());
         assert!(key.decrypt(b"x", "v1:00").is_err());
-        // A locked key is not a value, and the other way round
+        // Une clé verrouillée n'est pas une valeur, et inversement
         let locked = lock_org_key(MASTER, Uuid::nil(), &key).unwrap();
         assert!(key.decrypt(b"x", &locked).is_err());
     }

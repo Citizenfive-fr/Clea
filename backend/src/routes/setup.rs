@@ -58,11 +58,11 @@ pub async fn complete(
 
     let mut tx = state.db.begin().await?;
 
-    // Each organization gets its own data key, stored locked by the master key
+    // Chaque organisation a sa propre clé de données, enregistrée verrouillée par la clé maîtresse
     let org_key = keys::OrgKey::generate();
     let locked_key = keys::lock_org_key(&state.config.master_key, org_id, &org_key)?;
-    // Recovery key pair: the organization key is also locked for its public part,
-    // the secret part is returned once to the owner and never stored
+    // Paire de clés de secours : la clé de l'organisation est aussi verrouillée pour sa partie
+    // publique, la partie secrète est renvoyée une fois au propriétaire et jamais enregistrée
     let recovery_key = recovery::generate();
     let recovery_locked_key =
         recovery::lock_for_recovery(&recovery_key.public_key, org_id, &org_key)?;
@@ -141,7 +141,7 @@ pub async fn complete(
     .execute(&mut *tx)
     .await?;
 
-    // Atomic claim: only one concurrent request can flip `completed` from FALSE to TRUE
+    // Une seule requête concurrente peut passer `completed` de FALSE à TRUE (en une seule requête SQL)
     let claimed = sqlx::query(
         "UPDATE setup_state SET completed = TRUE
          WHERE id = 1 AND completed = FALSE",

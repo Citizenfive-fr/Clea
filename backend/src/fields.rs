@@ -336,7 +336,6 @@ fn sealed_value(
 /// Au démarrage : chiffre les emails, noms d'utilisateur et favoris encore en clair, et
 /// calcule les empreintes manquantes. Sans effet quand tout est déjà fait.
 pub async fn encrypt_existing(db: &PgPool, master_key: &str) -> Result<(), String> {
-    let err = |what: &str, e: &dyn std::fmt::Display| format!("{what} : {e}");
     let mut tx = db.begin().await.map_err(|e| err("Base inaccessible", &e))?;
     let orgs = sqlx::query("SELECT id, locked_key FROM organizations")
         .fetch_all(&mut *tx)
@@ -350,66 +349,8 @@ pub async fn encrypt_existing(db: &PgPool, master_key: &str) -> Result<(), Strin
             continue;
         };
         let key = keys::unlock_org_key(master_key, org_id, &locked).map_err(crate::cli::message)?;
-        let fail = |e: AppError| crate::cli::message(e);
 
-        // Organisation : 2FA obligatoire
-        let require: String =
-            sqlx::query_scalar("SELECT require_2fa FROM organizations WHERE id = $1")
-                .bind(org_id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(|e| err("Lecture de l'organisation impossible", &e))?;
-        if !is_sealed(&key, org_id, &ORG_REQUIRE_2FA, &require) {
-            let sealed = seal(&key, org_id, &ORG_REQUIRE_2FA, &require).map_err(fail)?;
-            sqlx::query("UPDATE organizations SET require_2fa = $2 WHERE id = $1")
-                .bind(org_id)
-                .bind(sealed)
-                .execute(&mut *tx)
-                .await
-                .map_err(|e| err("Chiffrement de l'organisation impossible", &e))?;
-            converted += 1;
-        }
-
-        // Organisation : infos de la clé de secours
-        let info = sqlx::query(
-            "SELECT recovery_created_at, recovery_source, recovery_notice_pending
-             FROM organizations WHERE id = $1",
-        )
-        .bind(org_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| err("Lecture de l'organisation impossible", &e))?;
-        let mut sealed_info = Vec::with_capacity(3);
-        let mut info_changed = false;
-        for field in [
-            &ORG_RECOVERY_CREATED_AT,
-            &ORG_RECOVERY_SOURCE,
-            &ORG_RECOVERY_NOTICE,
-        ] {
-            let stored: Option<String> = info.get(field.column);
-            sealed_info.push(match stored {
-                Some(v) if !is_sealed(&key, org_id, field, &v) => {
-                    info_changed = true;
-                    Some(seal(&key, org_id, field, &v).map_err(fail)?)
-                }
-                other => other,
-            });
-        }
-        if info_changed {
-            sqlx::query(
-                "UPDATE organizations SET recovery_created_at = $2, recovery_source = $3,
-                        recovery_notice_pending = $4
-                 WHERE id = $1",
-            )
-            .bind(org_id)
-            .bind(&sealed_info[0])
-            .bind(&sealed_info[1])
-            .bind(&sealed_info[2])
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| err("Chiffrement de l'organisation impossible", &e))?;
-            converted += 1;
-        }
+        converted += seal_organization(&mut tx, &key, org_id).await?;
 
         // Rôle, 2FA activée et dates de création : chiffrés tels quels
         let simple: [(&str, &[&Field]); 4] = [
@@ -425,146 +366,9 @@ pub async fn encrypt_existing(db: &PgPool, master_key: &str) -> Result<(), Strin
             converted += seal_columns(&mut tx, &key, org_id, table, fields).await?;
         }
 
-        // Comptes
-        let users = sqlx::query(
-            "SELECT id, email, username, email_hash, username_hash FROM users
-             WHERE organization_id = $1 FOR UPDATE",
-        )
-        .bind(org_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(|e| err("Lecture des comptes impossible", &e))?;
-        for row in users {
-            let id: Uuid = row.get("id");
-            let email_stored: String = row.get("email");
-            let username_stored: Option<String> = row.get("username");
-            let email = open(&key, id, &USER_EMAIL, &email_stored).map_err(fail)?;
-            let username =
-                open_opt(&key, id, &USER_USERNAME, username_stored.as_deref()).map_err(fail)?;
-            let new_email =
-                sealed_value(&key, id, &USER_EMAIL, &email_stored, &email).map_err(fail)?;
-            let new_username = match (&username_stored, &username) {
-                (Some(stored), Some(plain)) => {
-                    Some(sealed_value(&key, id, &USER_USERNAME, stored, plain).map_err(fail)?)
-                }
-                _ => None,
-            };
-            let email_hash = index(&key, INDEX_EMAIL, &email);
-            let username_hash = username.as_deref().map(|u| index(&key, INDEX_USERNAME, u));
-            if new_email == email_stored
-                && new_username == username_stored
-                && row.get::<Option<String>, _>("email_hash").as_deref()
-                    == Some(email_hash.as_str())
-                && row.get::<Option<String>, _>("username_hash") == username_hash
-            {
-                continue;
-            }
-            sqlx::query(
-                "UPDATE users SET email = $2, username = $3, email_hash = $4, username_hash = $5
-                 WHERE id = $1",
-            )
-            .bind(id)
-            .bind(new_email)
-            .bind(new_username)
-            .bind(email_hash)
-            .bind(username_hash)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| err("Chiffrement des comptes impossible", &e))?;
-            converted += 1;
-        }
-
-        // Invitations
-        let invitations = sqlx::query(
-            "SELECT id, email, username, email_hash FROM invitations
-             WHERE organization_id = $1 FOR UPDATE",
-        )
-        .bind(org_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(|e| err("Lecture des invitations impossible", &e))?;
-        for row in invitations {
-            let id: Uuid = row.get("id");
-            let email_stored: String = row.get("email");
-            let username_stored: Option<String> = row.get("username");
-            let email = open(&key, id, &INVITATION_EMAIL, &email_stored).map_err(fail)?;
-            let new_email =
-                sealed_value(&key, id, &INVITATION_EMAIL, &email_stored, &email).map_err(fail)?;
-            let new_username = match &username_stored {
-                Some(stored) => {
-                    let plain = open(&key, id, &INVITATION_USERNAME, stored).map_err(fail)?;
-                    Some(
-                        sealed_value(&key, id, &INVITATION_USERNAME, stored, &plain)
-                            .map_err(fail)?,
-                    )
-                }
-                None => None,
-            };
-            let email_hash = index(&key, INDEX_EMAIL, &email);
-            if new_email == email_stored
-                && new_username == username_stored
-                && row.get::<Option<String>, _>("email_hash").as_deref()
-                    == Some(email_hash.as_str())
-            {
-                continue;
-            }
-            sqlx::query(
-                "UPDATE invitations SET email = $2, username = $3, email_hash = $4 WHERE id = $1",
-            )
-            .bind(id)
-            .bind(new_email)
-            .bind(new_username)
-            .bind(email_hash)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| err("Chiffrement des invitations impossible", &e))?;
-            converted += 1;
-        }
-
-        // Favoris d'Actualités
-        let favorites = sqlx::query(
-            "SELECT id, link, title, source, link_hash FROM news_favorites
-             WHERE organization_id = $1 FOR UPDATE",
-        )
-        .bind(org_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(|e| err("Lecture des favoris impossible", &e))?;
-        for row in favorites {
-            let id: Uuid = row.get("id");
-            let mut values = Vec::with_capacity(3);
-            let mut changed = false;
-            for (field, column) in [
-                (&FAVORITE_LINK, "link"),
-                (&FAVORITE_TITLE, "title"),
-                (&FAVORITE_SOURCE, "source"),
-            ] {
-                let stored: String = row.get(column);
-                let plain = open(&key, id, field, &stored).map_err(fail)?;
-                let sealed = sealed_value(&key, id, field, &stored, &plain).map_err(fail)?;
-                changed |= sealed != stored;
-                values.push((plain, sealed));
-            }
-            let link_hash = index(&key, INDEX_LINK, &values[0].0);
-            if !changed
-                && row.get::<Option<String>, _>("link_hash").as_deref() == Some(link_hash.as_str())
-            {
-                continue;
-            }
-            sqlx::query(
-                "UPDATE news_favorites SET link = $2, title = $3, source = $4, link_hash = $5
-                 WHERE id = $1",
-            )
-            .bind(id)
-            .bind(&values[0].1)
-            .bind(&values[1].1)
-            .bind(&values[2].1)
-            .bind(link_hash)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| err("Chiffrement des favoris impossible", &e))?;
-            converted += 1;
-        }
+        converted += seal_users(&mut tx, &key, org_id).await?;
+        converted += seal_invitations(&mut tx, &key, org_id).await?;
+        converted += seal_favorites(&mut tx, &key, org_id).await?;
     }
     tx.commit()
         .await
@@ -573,6 +377,243 @@ pub async fn encrypt_existing(db: &PgPool, master_key: &str) -> Result<(), Strin
         tracing::info!("{converted} ligne(s) chiffrée(s) (comptes, invitations, favoris)");
     }
     Ok(())
+}
+
+/// Message d'erreur des conversions faites au démarrage.
+fn err(what: &str, e: &dyn std::fmt::Display) -> String {
+    format!("{what} : {e}")
+}
+
+/// Organisation : 2FA obligatoire et infos de la clé de secours.
+async fn seal_organization(
+    tx: &mut sqlx::PgConnection,
+    key: &keys::OrgKey,
+    org_id: Uuid,
+) -> Result<usize, String> {
+    let mut converted = 0;
+    let require: String = sqlx::query_scalar("SELECT require_2fa FROM organizations WHERE id = $1")
+        .bind(org_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| err("Lecture de l'organisation impossible", &e))?;
+    if !is_sealed(key, org_id, &ORG_REQUIRE_2FA, &require) {
+        let sealed = seal(key, org_id, &ORG_REQUIRE_2FA, &require).map_err(crate::cli::message)?;
+        sqlx::query("UPDATE organizations SET require_2fa = $2 WHERE id = $1")
+            .bind(org_id)
+            .bind(sealed)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| err("Chiffrement de l'organisation impossible", &e))?;
+        converted += 1;
+    }
+
+    // Organisation : infos de la clé de secours
+    let info = sqlx::query(
+        "SELECT recovery_created_at, recovery_source, recovery_notice_pending
+         FROM organizations WHERE id = $1",
+    )
+    .bind(org_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| err("Lecture de l'organisation impossible", &e))?;
+    let mut sealed_info = Vec::with_capacity(3);
+    let mut info_changed = false;
+    for field in [
+        &ORG_RECOVERY_CREATED_AT,
+        &ORG_RECOVERY_SOURCE,
+        &ORG_RECOVERY_NOTICE,
+    ] {
+        let stored: Option<String> = info.get(field.column);
+        sealed_info.push(match stored {
+            Some(v) if !is_sealed(key, org_id, field, &v) => {
+                info_changed = true;
+                Some(seal(key, org_id, field, &v).map_err(crate::cli::message)?)
+            }
+            other => other,
+        });
+    }
+    if info_changed {
+        sqlx::query(
+            "UPDATE organizations SET recovery_created_at = $2, recovery_source = $3,
+                    recovery_notice_pending = $4
+             WHERE id = $1",
+        )
+        .bind(org_id)
+        .bind(&sealed_info[0])
+        .bind(&sealed_info[1])
+        .bind(&sealed_info[2])
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| err("Chiffrement de l'organisation impossible", &e))?;
+        converted += 1;
+    }
+    Ok(converted)
+}
+
+/// Comptes : email et nom d'utilisateur chiffrés, empreintes à jour.
+async fn seal_users(
+    tx: &mut sqlx::PgConnection,
+    key: &keys::OrgKey,
+    org_id: Uuid,
+) -> Result<usize, String> {
+    let mut converted = 0;
+    let users = sqlx::query(
+        "SELECT id, email, username, email_hash, username_hash FROM users
+         WHERE organization_id = $1 FOR UPDATE",
+    )
+    .bind(org_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| err("Lecture des comptes impossible", &e))?;
+    for row in users {
+        let id: Uuid = row.get("id");
+        let email_stored: String = row.get("email");
+        let username_stored: Option<String> = row.get("username");
+        let email = open(key, id, &USER_EMAIL, &email_stored).map_err(crate::cli::message)?;
+        let username = open_opt(key, id, &USER_USERNAME, username_stored.as_deref())
+            .map_err(crate::cli::message)?;
+        let new_email = sealed_value(key, id, &USER_EMAIL, &email_stored, &email)
+            .map_err(crate::cli::message)?;
+        let new_username = match (&username_stored, &username) {
+            (Some(stored), Some(plain)) => Some(
+                sealed_value(key, id, &USER_USERNAME, stored, plain)
+                    .map_err(crate::cli::message)?,
+            ),
+            _ => None,
+        };
+        let email_hash = index(key, INDEX_EMAIL, &email);
+        let username_hash = username.as_deref().map(|u| index(key, INDEX_USERNAME, u));
+        if new_email == email_stored
+            && new_username == username_stored
+            && row.get::<Option<String>, _>("email_hash").as_deref() == Some(email_hash.as_str())
+            && row.get::<Option<String>, _>("username_hash") == username_hash
+        {
+            continue;
+        }
+        sqlx::query(
+            "UPDATE users SET email = $2, username = $3, email_hash = $4, username_hash = $5
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(new_email)
+        .bind(new_username)
+        .bind(email_hash)
+        .bind(username_hash)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| err("Chiffrement des comptes impossible", &e))?;
+        converted += 1;
+    }
+    Ok(converted)
+}
+
+/// Invitations : email et nom d'utilisateur chiffrés, empreinte de l'email à jour.
+async fn seal_invitations(
+    tx: &mut sqlx::PgConnection,
+    key: &keys::OrgKey,
+    org_id: Uuid,
+) -> Result<usize, String> {
+    let mut converted = 0;
+    let invitations = sqlx::query(
+        "SELECT id, email, username, email_hash FROM invitations
+         WHERE organization_id = $1 FOR UPDATE",
+    )
+    .bind(org_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| err("Lecture des invitations impossible", &e))?;
+    for row in invitations {
+        let id: Uuid = row.get("id");
+        let email_stored: String = row.get("email");
+        let username_stored: Option<String> = row.get("username");
+        let email = open(key, id, &INVITATION_EMAIL, &email_stored).map_err(crate::cli::message)?;
+        let new_email = sealed_value(key, id, &INVITATION_EMAIL, &email_stored, &email)
+            .map_err(crate::cli::message)?;
+        let new_username = match &username_stored {
+            Some(stored) => {
+                let plain =
+                    open(key, id, &INVITATION_USERNAME, stored).map_err(crate::cli::message)?;
+                Some(
+                    sealed_value(key, id, &INVITATION_USERNAME, stored, &plain)
+                        .map_err(crate::cli::message)?,
+                )
+            }
+            None => None,
+        };
+        let email_hash = index(key, INDEX_EMAIL, &email);
+        if new_email == email_stored
+            && new_username == username_stored
+            && row.get::<Option<String>, _>("email_hash").as_deref() == Some(email_hash.as_str())
+        {
+            continue;
+        }
+        sqlx::query(
+            "UPDATE invitations SET email = $2, username = $3, email_hash = $4 WHERE id = $1",
+        )
+        .bind(id)
+        .bind(new_email)
+        .bind(new_username)
+        .bind(email_hash)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| err("Chiffrement des invitations impossible", &e))?;
+        converted += 1;
+    }
+    Ok(converted)
+}
+
+/// Favoris d'Actualités : lien, titre et source chiffrés, empreinte du lien à jour.
+async fn seal_favorites(
+    tx: &mut sqlx::PgConnection,
+    key: &keys::OrgKey,
+    org_id: Uuid,
+) -> Result<usize, String> {
+    let mut converted = 0;
+    let favorites = sqlx::query(
+        "SELECT id, link, title, source, link_hash FROM news_favorites
+         WHERE organization_id = $1 FOR UPDATE",
+    )
+    .bind(org_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| err("Lecture des favoris impossible", &e))?;
+    for row in favorites {
+        let id: Uuid = row.get("id");
+        let mut values = Vec::with_capacity(3);
+        let mut changed = false;
+        for (field, column) in [
+            (&FAVORITE_LINK, "link"),
+            (&FAVORITE_TITLE, "title"),
+            (&FAVORITE_SOURCE, "source"),
+        ] {
+            let stored: String = row.get(column);
+            let plain = open(key, id, field, &stored).map_err(crate::cli::message)?;
+            let sealed =
+                sealed_value(key, id, field, &stored, &plain).map_err(crate::cli::message)?;
+            changed |= sealed != stored;
+            values.push((plain, sealed));
+        }
+        let link_hash = index(key, INDEX_LINK, &values[0].0);
+        if !changed
+            && row.get::<Option<String>, _>("link_hash").as_deref() == Some(link_hash.as_str())
+        {
+            continue;
+        }
+        sqlx::query(
+            "UPDATE news_favorites SET link = $2, title = $3, source = $4, link_hash = $5
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(&values[0].1)
+        .bind(&values[1].1)
+        .bind(&values[2].1)
+        .bind(link_hash)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| err("Chiffrement des favoris impossible", &e))?;
+        converted += 1;
+    }
+    Ok(converted)
 }
 
 /// Chiffre les colonnes encore en clair d'une table, pour une organisation.

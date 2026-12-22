@@ -90,7 +90,7 @@ pub async fn delete(
         &row.get::<String, _>("role"),
     )?;
 
-    // Admin can only delete members
+    // Un admin ne peut supprimer que des membres
     if session.role == "admin" && target_role != "member" {
         return Err(AppError::Forbidden(
             "Un admin ne peut supprimer que des membres".into(),

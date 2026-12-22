@@ -1,6 +1,6 @@
 use axum::{
     extract::{Path, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use sqlx::Row;
@@ -13,15 +13,15 @@ use crate::{
     state::AppState,
 };
 
-/// Reads a page from frontend/html, adds a fresh nonce to its inline <script> and <style>
-/// tags and sets a strict Content-Security-Policy that only accepts that nonce.
-/// `private` pages (behind a session) are never cached.
+/// Lit une page de frontend/html, ajoute un nonce neuf à ses balises <script> et <style> et pose
+/// une Content-Security-Policy stricte qui n'accepte que ce nonce.
+/// Les pages `private` (derrière une session) ne sont jamais mises en cache.
 pub async fn html_page(file: &str, private: bool) -> Response {
     render_page(file, private, &[]).await
 }
 
-/// Same as `html_page`, plus `{{KEY}}` placeholders replaced by fixed server-side values
-/// (never user input: they are not escaped).
+/// Comme `html_page`, avec en plus les `{{CLÉ}}` remplacées par des valeurs fixes du serveur
+/// (jamais une saisie : elles ne sont pas échappées).
 async fn render_page(file: &str, private: bool, vars: &[(&str, &str)]) -> Response {
     let mut html = match tokio::fs::read_to_string(format!("../frontend/html/{file}")).await {
         Ok(html) => html,
@@ -46,7 +46,7 @@ async fn render_page(file: &str, private: bool, vars: &[(&str, &str)]) -> Respon
         .replace("<style", &format!("<style nonce=\"{nonce}\""))
         .replace("{{CLEA_VERSION}}", env!("CARGO_PKG_VERSION"));
 
-    // style-src-attr keeps inline style="..." attributes working: they cannot run code.
+    // style-src-attr garde les attributs style="..." en ligne : ils ne peuvent pas lancer de code.
     // Trusted Types : le navigateur refuse innerHTML, eval et consorts, et aucune politique
     // ne peut être créée pour les réautoriser. Les pages construisent leur contenu avec
     // createElement/textContent. Un navigateur qui ne connaît pas ces règles les ignore.
@@ -78,8 +78,8 @@ async fn render_page(file: &str, private: bool, vars: &[(&str, &str)]) -> Respon
     res
 }
 
-/// `{{SIDEBAR:/path}}` in a page is replaced by partials/sidebar.html, with the link
-/// to `/path` marked as the current page.
+/// `{{SIDEBAR:/chemin}}` dans une page est remplacé par partials/sidebar.html, avec le lien
+/// vers `/chemin` marqué comme page actuelle.
 const SIDEBAR_MARKER: &str = "{{SIDEBAR:";
 
 async fn include_sidebar(html: &str) -> Option<String> {
@@ -105,10 +105,62 @@ async fn include_sidebar(html: &str) -> Option<String> {
     Some(out)
 }
 
-const PROFILE_LINK: &str = r#"<a href="/profile"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Mon profil</a>"#;
+/// Lien vers Mon profil sur l'accueil : icône de personne et nom de la personne connectée.
+/// Le nom vient de la base : il est échappé avant d'être inséré.
+fn account_block(name: &str) -> String {
+    format!(
+        r#"<a class="home__profile" href="/profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="sr-only">Mon profil : </span>{}</a>"#,
+        escape_html(name)
+    )
+}
 
-/// Only in the desktop app (its user agent contains `CleaDesktop`): the app catches this
-/// link and opens its "change server" window. In a browser the link would do nothing.
+/// Neutralise les caractères spéciaux du HTML.
+fn escape_html(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Nom montré dans le bloc compte : le nom d'utilisateur, sinon l'email.
+async fn display_name(state: &AppState, user: &PageUser) -> Option<String> {
+    let row =
+        sqlx::query("SELECT email, username FROM users WHERE id = $1 AND organization_id = $2")
+            .bind(user.user_id)
+            .bind(user.org_id)
+            .fetch_optional(&state.db)
+            .await
+            .ok()??;
+    let key = crate::keys::org_key(state, user.org_id).await.ok()?;
+    let username = fields::open_opt(
+        &key,
+        user.user_id,
+        &fields::USER_USERNAME,
+        row.get::<Option<String>, _>("username").as_deref(),
+    )
+    .ok()?;
+    match username {
+        Some(name) if !name.is_empty() => Some(name),
+        _ => fields::open(
+            &key,
+            user.user_id,
+            &fields::USER_EMAIL,
+            &row.get::<String, _>("email"),
+        )
+        .ok(),
+    }
+}
+
+/// Seulement dans l'app de bureau (son user agent contient `CleaDesktop`) : l'app intercepte ce
+/// lien et ouvre sa fenêtre « changer de serveur ». Dans un navigateur, le lien ne ferait rien.
 const CHANGE_SERVER_LINK: &str = r#"<a href="clea-app:changer-serveur"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h18"/><path d="m17 20 4-4-4-4"/><path d="M21 16H3"/></svg>Changer de serveur</a>"#;
 
 fn is_desktop_app(headers: &HeaderMap) -> bool {
@@ -118,7 +170,7 @@ fn is_desktop_app(headers: &HeaderMap) -> bool {
         .is_some_and(|ua| ua.contains("CleaDesktop"))
 }
 
-/// Whether the first-launch setup is done (true on a database error, so /setup stays closed).
+/// Dit si le setup du premier lancement est fait (vrai en cas d'erreur de base, pour que /setup reste fermé).
 pub async fn setup_done(state: &AppState) -> bool {
     sqlx::query_scalar::<_, bool>("SELECT completed FROM setup_state WHERE id = 1")
         .fetch_one(&state.db)
@@ -126,15 +178,15 @@ pub async fn setup_done(state: &AppState) -> bool {
         .unwrap_or(true)
 }
 
-/// Entry page of the instance: first launch goes to /setup. The main button leads to /app
-/// for a signed-in user, to /login otherwise.
+/// Page d'accueil de l'instance : le premier lancement va sur /setup. Le bouton principal mène
+/// à /app si on est connecté, à /login sinon.
 pub async fn index_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     if !setup_done(&state).await {
         return Redirect::to("/setup").into_response();
     }
-    let signed_in = get_user(&state, &headers).await.is_some();
-    let (cta_href, cta_label) = if signed_in {
-        ("/app", "Ouvrir l'app")
+    let user = get_user(&state, &headers).await;
+    let (cta_href, cta_label) = if user.is_some() {
+        ("/app", "Tableau de bord")
     } else {
         ("/login", "Se connecter")
     };
@@ -142,20 +194,22 @@ pub async fn index_page(State(state): State<AppState>, headers: HeaderMap) -> Re
     if is_desktop_app(&headers) {
         links.push_str(CHANGE_SERVER_LINK);
     }
-    if signed_in {
-        links.push_str(PROFILE_LINK);
+    if let Some(user) = &user {
+        if let Some(name) = display_name(&state, user).await {
+            links.push_str(&account_block(&name));
+        }
     }
     let nav = if links.is_empty() {
         String::new()
     } else {
-        format!(r#"<nav class="home__nav" aria-label="Raccourcis">{links}</nav>"#)
+        format!(r#"<nav class="home__nav" aria-label="Compte">{links}</nav>"#)
     };
     let replacements = [
         ("{{CTA_HREF}}", cta_href),
         ("{{CTA_LABEL}}", cta_label),
         ("{{HOME_NAV}}", nav.as_str()),
     ];
-    // The page depends on the session and the app: never cache it
+    // La page dépend de la session et de l'app : jamais en cache
     render_page("index.html", true, &replacements).await
 }
 
@@ -195,9 +249,26 @@ pub async fn demarche_page(
         "risques" => "demarche-risques.html",
         "processus" => "demarche-processus.html",
         "documenter" => "demarche-documenter.html",
-        _ => return StatusCode::NOT_FOUND.into_response(),
+        _ => return not_found_page().await,
     };
     private_page(&state, &headers, file).await
+}
+
+/// Toute adresse inconnue : page 404, sauf sous /api (réponse sans page).
+pub async fn not_found(uri: Uri) -> Response {
+    if uri.path() == "/api" || uri.path().starts_with("/api/") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    not_found_page().await
+}
+
+/// Page « Page introuvable », avec le code 404.
+async fn not_found_page() -> Response {
+    let mut res = html_page("erreur.html", false).await;
+    if res.status() == StatusCode::OK {
+        *res.status_mut() = StatusCode::NOT_FOUND;
+    }
+    res
 }
 
 pub async fn page(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -235,6 +306,7 @@ pub async fn journal_page(State(state): State<AppState>, headers: HeaderMap) -> 
         Some(PageUser {
             role,
             needs_2fa: false,
+            ..
         }) if role == "admin" => Redirect::to("/administration").into_response(),
         _ => manager_page(&state, &headers, "journal.html").await,
     }
@@ -254,13 +326,23 @@ fn owner_hidden(role: &str) -> &'static str {
     }
 }
 
-/// Pages for owners and admins only: a member is sent back to the dashboard.
+/// Nom affiché en bas de la barre latérale, échappé (« Mon profil » s'il est illisible).
+async fn sidebar_name(state: &AppState, user: &PageUser) -> String {
+    display_name(state, user)
+        .await
+        .map(|n| escape_html(&n))
+        .unwrap_or_else(|| "Mon profil".into())
+}
+
+/// Pages réservées aux propriétaires et aux admins : un membre est renvoyé au tableau de bord.
 async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Response {
     match get_user(state, headers).await {
         None => Redirect::to("/login").into_response(),
         Some(user) if user.needs_2fa => Redirect::to(PROFILE_FOR_2FA).into_response(),
         Some(PageUser { role, .. }) if role == "member" => Redirect::to("/app").into_response(),
-        Some(PageUser { role, .. }) => {
+        Some(user) => {
+            let name = sidebar_name(state, &user).await;
+            let role = user.role;
             let notice = if role == "owner" {
                 RECOVERY_NOTICE_TAG
             } else {
@@ -273,6 +355,7 @@ async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
                     ("{{TEAM_HIDDEN}}", ""),
                     ("{{OWNER_HIDDEN}}", owner_hidden(&role)),
                     (RECOVERY_NOTICE_TAG, notice),
+                    ("{{ACCOUNT_NAME}}", &name),
                 ],
             )
             .await
@@ -281,14 +364,18 @@ async fn manager_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
 }
 
 async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Response {
-    let Some(PageUser { role, needs_2fa }) = get_user(state, headers).await else {
+    let Some(user) = get_user(state, headers).await else {
         return Redirect::to("/login").into_response();
     };
+    let name = sidebar_name(state, &user).await;
+    let PageUser {
+        role, needs_2fa, ..
+    } = user;
     // 2FA obligatoire pas encore activée : seule Mon profil est accessible, pour l'activer
     if needs_2fa && file != "profile.html" {
         return Redirect::to(PROFILE_FOR_2FA).into_response();
     }
-    // Members cannot manage the team: its sidebar link stays hidden for them
+    // Les membres ne gèrent pas l'équipe : le lien de la barre latérale reste caché pour eux
     let team_hidden = if role == "member" { " hidden" } else { "" };
     let notice = if role == "owner" {
         RECOVERY_NOTICE_TAG
@@ -302,6 +389,7 @@ async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
             ("{{TEAM_HIDDEN}}", team_hidden),
             ("{{OWNER_HIDDEN}}", owner_hidden(&role)),
             (RECOVERY_NOTICE_TAG, notice),
+            ("{{ACCOUNT_NAME}}", &name),
         ],
     )
     .await
@@ -311,6 +399,8 @@ async fn private_page(state: &AppState, headers: &HeaderMap, file: &str) -> Resp
 const PROFILE_FOR_2FA: &str = "/profile#securite";
 
 struct PageUser {
+    user_id: Uuid,
+    org_id: Uuid,
     role: String,
     /// 2FA obligatoire dans l'organisation, pas encore activée par cette personne
     needs_2fa: bool,
@@ -354,6 +444,8 @@ async fn get_user(state: &AppState, headers: &HeaderMap) -> Option<PageUser> {
             &row.get::<String, _>("totp_enabled"),
         )?;
         Ok::<_, crate::error::AppError>(PageUser {
+            user_id,
+            org_id,
             role,
             needs_2fa: required && !enabled,
         })
@@ -364,5 +456,19 @@ async fn get_user(state: &AppState, headers: &HeaderMap) -> Option<PageUser> {
             tracing::error!("Session illisible : {e:?}");
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Un nom d'utilisateur ne doit jamais pouvoir injecter du HTML dans l'accueil.
+    #[test]
+    fn account_block_escapes_the_name() {
+        let html = account_block("<img src=x onerror=alert(1)>");
+        assert!(!html.contains("<img"));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert_eq!(escape_html(r#"a&b"c'd"#), "a&amp;b&quot;c&#39;d");
     }
 }

@@ -3,33 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sauvegardes — Cléa</title>
+  <title>Sauvegardes - Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
     .page-wrap { max-width: 800px; margin: 0 auto; padding: 1rem 0 2rem; }
-    .error-msg { color: var(--danger-fg); font-size: 0.85rem; margin-top: 0.75rem; display: none; }
-    .error-msg.visible { display: block; }
     /* Backups */
     .backup-section { margin-top: 1.5rem; padding: 1.5rem; }
-    .section-desc { font-size: 0.9rem; color: var(--soft-fg); line-height: 1.55; margin: -0.5rem 0 1.25rem; }
     .backup-form { display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; margin-top: 1rem; }
-    .backup-form .field { flex: 1; min-width: 160px; }
+    .backup-form .field { flex: 1; min-width: 160px; margin: 0; gap: 0; }
     .backup-form label { font-size: 0.875rem; font-weight: 500; display: block; margin-bottom: 0.375rem; }
-    .label-row { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.375rem; }
+    .label-row { margin-bottom: 0.375rem; }
     .label-row label { margin-bottom: 0; }
-    .help-btn {
-      position: relative; width: 1rem; height: 1rem; padding: 0; border-radius: 50%; cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center;
-      font: 500 0.65rem/1 var(--font-text); color: var(--soft-fg);
-      background: transparent; border: 1px solid color-mix(in oklch, var(--soft-fg) 45%, transparent);
-      transition: color 0.15s, border-color 0.15s;
-    }
-    /* Invisible margin: the target stays at least 24px wide (WCAG 2.2) */
-    .help-btn::before { content: ''; position: absolute; inset: -5px; }
-    .help-btn:hover, .help-btn[aria-expanded="true"] { color: var(--fg); border-color: var(--soft-fg); }
-    .help-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-    @media (prefers-reduced-motion: reduce) { .help-btn { transition: none; } }
     .backup-form input, .backup-form select {
       width: 100%; background: var(--field-bg); border: 1px solid var(--border);
       border-radius: 0.6rem; padding: 0.625rem 0.875rem;
@@ -40,14 +25,15 @@
     .backup-form .btn { height: 2.6rem; padding: 0 1rem; }
     .backup-state { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; font-size: 0.9rem; margin-bottom: 1rem; }
     .backup-state strong { font-weight: 600; }
-    .backup-problems { margin: 0 0 1rem; padding: 0.75rem 1rem 0.75rem 2rem; border-radius: 0.6rem;
-      background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger-fg); font-size: 0.85rem; }
+    .backup-problems { margin: 0; padding-left: 1.25rem; font-size: 0.9rem; line-height: 1.6; list-style: disc; }
+    .hint { font-size: 0.8rem; color: var(--soft-fg); margin-top: 0.5rem; }
+    .backup-text { font-size: 0.9rem; line-height: 1.55; margin-top: 0.75rem; }
+    #backup-newkey-done { margin-top: 0.75rem; }
     .backup-sub { font-size: 0.95rem; font-weight: 600; margin: 1.5rem 0 0.5rem; }
     .backup-list { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
     .backup-list th { text-align: left; font-weight: 500; color: var(--soft-fg); padding: 0.5rem 0.5rem 0.5rem 0; }
     .backup-list td { padding: 0.6rem 0.5rem 0.6rem 0; border-top: 1px solid var(--frost-line); }
     .backup-list td:last-child, .backup-list th:last-child { text-align: right; padding-right: 0; }
-    .backup-note { font-size: 0.8rem; color: var(--soft-fg); line-height: 1.5; margin-top: 0.5rem; }
     .backup-list-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 1.5rem 0 0.5rem; }
     .backup-list-head .backup-sub { margin: 0; }
     .backup-restore { font-size: 0.9rem; line-height: 1.55; margin-top: 0.75rem; }
@@ -66,14 +52,12 @@
     .backup-key:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }
     .backup-check { display: flex; gap: 0.625rem; align-items: flex-start; font-size: 0.9rem; margin-top: 0.75rem; cursor: pointer; }
     .backup-check input { width: 1.15rem; height: 1.15rem; margin-top: 0.1rem; flex-shrink: 0; }
-    .ok-msg { color: var(--success-fg); font-size: 0.85rem; margin-top: 0.75rem; }
-    .ok-msg:empty { display: none; }
   </style>
 </head>
 <body>
   <a href="#main" class="sr-only sr-only--focusable">Aller au contenu</a>
   <div class="page">
-    <div class="animated-bg" aria-hidden="true">
+    <div class="aurora-bg" aria-hidden="true">
       <div class="orb orb--cyan"></div>
       <div class="orb orb--pink"></div>
       <div class="orb orb--teal"></div>
@@ -84,7 +68,6 @@
       <main class="main" id="main">
     <div class="page-wrap">
       <header class="page-intro">
-        <p class="label">Administration</p>
         <h1 class="page-intro__title">Sauvegardes</h1>
         <p class="page-intro__desc">
           Des copies chiffrées de toute la base de Cléa, faites par le serveur. Il peut les créer
@@ -119,7 +102,16 @@
             <p>Dernière sauvegarde : <strong id="backup-last">aucune</strong></p>
             <p>Empreintes : <strong id="backup-fingerprints"></strong></p>
           </div>
-          <ul class="backup-problems" id="backup-problems" role="alert" hidden></ul>
+          <p class="warning-line" id="backup-problems" hidden>
+            <button type="button" class="warning-link" data-action="showProblems" aria-haspopup="dialog">Certaines sauvegardes ont un problème</button>
+          </p>
+          <dialog class="dialog" id="backup-problems-dialog" aria-labelledby="backup-problems-title">
+            <h2 class="dialog__title" id="backup-problems-title">Sauvegardes à vérifier</h2>
+            <ul class="backup-problems" id="backup-problems-list"></ul>
+            <form method="dialog" class="dialog__actions">
+              <button class="btn btn--outline">Fermer</button>
+            </form>
+          </dialog>
           <form class="backup-form" data-form="saveSettings" id="backup-settings" hidden>
             <div class="field">
               <label for="backup-frequency">Sauvegarde automatique</label>
@@ -155,10 +147,10 @@
             </div>
             <button type="submit" class="btn btn--outline">Enregistrer</button>
           </form>
-          <p class="hint" id="backup-month-day-hint" style="font-size:0.8rem;color:var(--soft-fg);margin-top:0.5rem" hidden>
+          <p class="hint" id="backup-month-day-hint" hidden>
             Jour du mois : de 1 à 28, pour que la date existe chaque mois.
           </p>
-          <p class="hint" id="backup-retention-hint" style="font-size:0.8rem;color:var(--soft-fg);margin-top:0.5rem" hidden>
+          <p class="hint" id="backup-retention-hint" hidden>
             Passé ce délai, une sauvegarde est supprimée du serveur, avec son empreinte.
           </p>
 
@@ -170,15 +162,10 @@
             <thead><tr><th>Date</th><th>Taille</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody id="backup-rows"></tbody>
           </table>
-          <p class="backup-note" id="backup-fingerprint-note" hidden>
-            Garde l'empreinte avec chaque sauvegarde que tu copies : la commande
-            <code>sha512sum -c</code> vérifie alors que la copie est intacte, sans avoir besoin
-            de la clé.
-          </p>
 
           <details id="backup-verify" hidden>
             <summary>Vérifier ma clé de sauvegarde</summary>
-            <p style="font-size:0.9rem;margin-top:0.75rem">
+            <p class="backup-text">
               Recopie ta clé pour vérifier qu'elle est bonne, avant d'en avoir besoin. Rien n'est modifié.
             </p>
             <form class="backup-form" data-form="verifyKey">
@@ -193,7 +180,7 @@
 
           <details id="backup-replace" hidden>
             <summary>Remplacer la clé de sauvegarde</summary>
-            <p style="font-size:0.9rem;margin-top:0.75rem">
+            <p class="backup-text">
               Les prochaines sauvegardes utiliseront la nouvelle clé. Les sauvegardes déjà faites
               restent liées à l'ancienne : garde-la tant qu'elles existent.
             </p>
@@ -217,11 +204,11 @@
               <ol>
                 <li>Il faut le fichier de la sauvegarde, son empreinte (<code>.sha512</code>) et la même clé maîtresse qu'avant.</li>
                 <li>Cléa est arrêtée et la sauvegarde est restaurée dans une base neuve.</li>
-                <li>Le propriétaire transmet sa clé de sauvegarde au dernier moment, sans l'envoyer par e-mail.</li>
+                <li>Le propriétaire transmet sa clé de sauvegarde au dernier moment, sans l'envoyer par email.</li>
                 <li>Tout le monde se reconnecte. Ce qui a été fait après la sauvegarde est perdu.</li>
               </ol>
               <p>
-                Le détail est sur <a href="https://github.com/Citizenfive-fr/Clea/wiki/Sauvegardes" target="_blank" rel="noopener noreferrer">la page du wiki sur les sauvegardes (s'ouvre dans un nouvel onglet)</a>.
+                Le détail est sur <a href="https://github.com/Citizenfive-fr/Clea/wiki/Sauvegardes" target="_blank" rel="noopener noreferrer">Voir la page du wiki sur les sauvegardes<span class="sr-only"> (nouvel onglet)</span></a>.
               </p>
             </div>
           </details>
@@ -229,7 +216,7 @@
 
         <div id="backup-newkey" hidden>
           <h3 class="backup-sub" id="backup-newkey-title" tabindex="-1">Ta clé de sauvegarde</h3>
-          <p id="backup-newkey-help" style="font-size:0.9rem;line-height:1.55">
+          <p class="backup-text" id="backup-newkey-help">
             <strong>Elle ne sera plus jamais affichée.</strong> Garde-la hors de ce serveur,
             imprimée et rangée dans un endroit sûr, à part de la clé de secours. Sans elle,
             aucune sauvegarde ne peut être restaurée.
@@ -242,34 +229,25 @@
             <input type="checkbox" id="backup-newkey-saved">
             <span>J'ai rangé cette clé dans un endroit sûr</span>
           </label>
-          <button type="button" class="btn btn--primary" id="backup-newkey-done" data-action="finishBackupKey" style="margin-top:0.75rem" disabled>Terminer</button>
+          <button type="button" class="btn btn--primary" id="backup-newkey-done" data-action="finishBackupKey" disabled>Terminer</button>
         </div>
 
-        <p class="error-msg" id="backup-error" role="alert"></p>
-        <p class="ok-msg" id="backup-ok" role="status" aria-live="polite"></p>
+        <p class="form-msg form-msg--error" id="backup-error" role="alert"></p>
+        <p class="form-msg form-msg--success" id="backup-ok" role="status" aria-live="polite"></p>
       </section>
     </div>
       </main>
     </div>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
-    // Construit un élément : les attributs passent par setAttribute et le texte par des nœuds
-    // texte, donc une donnée de l'API ne peut jamais devenir du HTML
-    function el(tag, attrs = {}, ...children) {
-      const node = document.createElement(tag);
-      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-      node.append(...children.filter(c => c !== null));
-      return node;
-    }
 
     // --- Backups ---
-    const byId = (id) => document.getElementById(id);
     let backupKeyPending = false;
 
     function backupMessage(error, ok) {
       byId('backup-error').textContent = error || '';
-      byId('backup-error').classList.toggle('visible', !!error);
       byId('backup-ok').textContent = ok || '';
     }
 
@@ -288,7 +266,7 @@
       const res = await fetch('/api/backups').catch(() => null);
       byId('backup-section').setAttribute('aria-busy', 'false');
       if (!res || !res.ok) {
-        const d = res ? await res.json().catch(() => ({})) : {};
+        const d = res ? await readJson(res) : {};
         backupMessage(d.error || 'Impossible de charger les sauvegardes.');
         return;
       }
@@ -303,16 +281,14 @@
       const last = b.backups[0];
       byId('backup-last').textContent = last ? formatDate(last.at) : 'aucune';
       byId('backup-fingerprints').textContent = !b.backups.length
-        ? '—'
+        ? 'aucune sauvegarde'
         : b.problems.length ? 'problème détecté' : 'toutes bonnes';
-      const problems = byId('backup-problems');
-      problems.hidden = !b.problems.length;
-      problems.replaceChildren(...b.problems.map(p => el('li', {}, String(p))));
+      byId('backup-problems').hidden = !b.problems.length;
+      byId('backup-problems-list').replaceChildren(...b.problems.map(p => el('li', {}, String(p))));
 
       byId('backup-settings').hidden = !b.can_manage;
       byId('backup-replace').hidden = !b.can_manage;
       byId('backup-verify').hidden = !b.can_manage;
-      byId('backup-fingerprint-note').hidden = !b.can_manage;
       byId('backup-frequency').value = b.frequency;
       byId('backup-retention').value = b.retention_days;
       byId('backup-month-day').value = b.month_day;
@@ -344,7 +320,7 @@
       btn.textContent = 'Sauvegarde en cours…';
       try {
         const res = await fetch('/api/backups/run', { method: 'POST' });
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         if (!res.ok) { backupMessage(d.error || 'Erreur.'); return; }
         backupMessage('', 'Sauvegarde faite.');
         loadBackups();
@@ -364,7 +340,7 @@
         body: JSON.stringify({ backup_key: byId('backup-verify-key').value.trim() }),
       }).catch(() => null);
       if (!res) { backupMessage('Impossible de contacter le serveur.'); return; }
-      const d = await res.json().catch(() => ({}));
+      const d = await readJson(res);
       if (!res.ok) { backupMessage(d.error || 'Erreur.'); return; }
       byId('backup-verify-key').value = '';
       const n = d.backups;
@@ -392,7 +368,7 @@
       }).catch(() => null);
       if (!res) { backupMessage('Impossible de contacter le serveur.'); return; }
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
+        const d = await readJson(res);
         backupMessage(d.error || 'Erreur.');
         return;
       }
@@ -408,7 +384,7 @@
         body: JSON.stringify({ password: input.value }),
       }).catch(() => null);
       if (!res) { backupMessage('Impossible de contacter le serveur.'); return; }
-      const d = await res.json().catch(() => ({}));
+      const d = await readJson(res);
       if (!res.ok) { backupMessage(d.error || 'Erreur.'); return; }
       input.value = '';
       byId('backup-off').hidden = true;
@@ -437,7 +413,7 @@
       }
     }
 
-    // The day field only shows for the frequency that uses it
+    // Le champ du jour ne s'affiche que pour la fréquence qui l'utilise
     function toggleScheduleDay() {
       const frequency = byId('backup-frequency').value;
       const weekly = frequency === 'weekly';
@@ -471,19 +447,16 @@
       if (form.dataset.form === 'verifyKey') verifyKey();
     });
 
-    // Inline handlers are blocked by the CSP: one delegated listener instead
+    // La CSP bloque les gestionnaires en ligne : un seul écouteur délégué à la place
     document.addEventListener('click', (e) => {
       const el = e.target.closest('[data-action]');
       if (!el) return;
       const { action } = el.dataset;
-      if (action === 'toggleHelp') {
-        const open = el.getAttribute('aria-expanded') !== 'true';
-        el.setAttribute('aria-expanded', String(open));
-        byId(el.getAttribute('aria-controls')).hidden = !open;
-      }
+      if (action === 'toggleHelp') toggleHelp(el);
       if (action === 'runBackup') runBackup();
       if (action === 'copyBackupKey') copyBackupKey();
       if (action === 'finishBackupKey') finishBackupKey();
+      if (action === 'showProblems') byId('backup-problems-dialog').showModal();
     });
 
     loadBackups();

@@ -1,16 +1,16 @@
-//! Host commands (`clea backup`, `clea recover`...), shared by the command line and the
-//! console. Each one prints its result and returns an error message on failure.
+//! Commandes de l'hébergeur (`clea backup`, `clea recover`...), partagées par la ligne de
+//! commande et la console. Chacune affiche son résultat et renvoie un message d'erreur en cas d'échec.
 
 use sqlx::{PgConnection, PgPool};
 use std::path::{Path, PathBuf};
 
 use crate::{backup, cli, config::Config, keys};
 
-/// Advisory lock held by the running server ("CLEA" in ASCII).
+/// Verrou consultatif tenu par le serveur en marche (« CLEA » en ASCII).
 const SERVER_LOCK: i64 = 0x434C_4541;
 
-/// Taken by the server at startup and kept for its whole life (the connection is never
-/// returned to the pool). The commands that must run with Cléa stopped check it.
+/// Pris par le serveur au démarrage et gardé toute sa vie (la connexion ne retourne jamais dans
+/// le pool). Les commandes qui demandent Cléa arrêté le vérifient.
 pub async fn hold_server_lock(db: &PgPool) -> Option<PgConnection> {
     let mut conn = db.acquire().await.ok()?.detach();
     let taken: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
@@ -24,7 +24,7 @@ pub async fn hold_server_lock(db: &PgPool) -> Option<PgConnection> {
     Some(conn)
 }
 
-/// Whether a Cléa server is running on this database.
+/// Dit si un serveur Cléa tourne sur cette base.
 pub async fn server_running(db: &PgPool) -> Result<bool, String> {
     let mut conn = db.acquire().await.map_err(db_error)?;
     let free: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
@@ -42,7 +42,7 @@ pub async fn server_running(db: &PgPool) -> Result<bool, String> {
     Ok(!free)
 }
 
-/// recover, rotate-key and restore change keys or the whole base under the server's feet.
+/// recover, rotate-key et restore changent les clés ou toute la base sous les pieds du serveur.
 async fn ensure_server_stopped(db: &PgPool) -> Result<(), String> {
     if server_running(db).await? {
         return Err("Cléa tourne encore sur cette base : arrête-la d'abord \
@@ -239,7 +239,7 @@ pub async fn restore(
     Ok(())
 }
 
-/// Shows a new recovery key once, with what to do with it.
+/// Affiche une fois une nouvelle clé de secours, avec ce qu'il faut en faire.
 fn print_new_recovery_key(key: &str) {
     say(&format!(
         "\nL'ancienne clé de secours ne marche plus. Voici la nouvelle, affichée une seule \
@@ -254,15 +254,15 @@ fn print_new_recovery_key(key: &str) {
 const UPDATE_CHECK_ENABLED: bool = false;
 const RELEASES_SEEN_AT: &str = "https://github.com/Citizenfive-fr/Clea/releases";
 
-/// Latest stable release on the forge (no pre-release, no draft).
+/// Dernière version stable sur la forge (ni pré-version, ni brouillon).
 const RELEASES_API: &str = "https://git.citizenfive.fr/api/v1/repos/Citizenfive-fr/Clea/releases\
                             ?draft=false&pre-release=false&limit=1";
 const RELEASES_PAGE: &str = "https://git.citizenfive.fr/Citizenfive-fr/Clea/releases";
 
-/// `clea update-check`: asks the forge for the latest stable version, only when the host
-/// runs it (never in the background). Nothing is downloaded or installed.
-/// As anonymous as a request can be: no version (compared here), no User-Agent, no cookie.
-/// The forge still sees the IP: HTTPS_PROXY is honoured to go through a proxy.
+/// `clea update-check` : demande à la forge la dernière version stable, seulement quand
+/// l'hébergeur la lance (jamais en arrière-plan). Rien n'est téléchargé ni installé.
+/// Aussi anonyme que possible : pas de version (la comparaison se fait ici), pas de User-Agent,
+/// pas de cookie. La forge voit quand même l'IP : HTTPS_PROXY est respecté pour passer par un proxy.
 pub async fn update_check() -> Result<(), String> {
     let current = env!("CARGO_PKG_VERSION");
     if !UPDATE_CHECK_ENABLED {
@@ -289,7 +289,7 @@ pub async fn update_check() -> Result<(), String> {
         .and_then(|body| serde_json::from_slice(&body).ok())
         .ok_or("Réponse de la forge illisible.")?;
 
-    // The tag comes from the network: only a plain version number is accepted and shown
+    // Le tag vient du réseau : seul un simple numéro de version est accepté et affiché
     let Some(tag) = releases[0]["tag_name"].as_str() else {
         say(&format!(
             "Aucune version stable publiée pour l'instant. Tu as la version {current}."
@@ -310,7 +310,7 @@ pub async fn update_check() -> Result<(), String> {
     Ok(())
 }
 
-/// `v1.2.3` or `1.2.3` -> (1, 2, 3). Pre-releases (`1.2.3-beta`) are refused.
+/// `v1.2.3` ou `1.2.3` -> (1, 2, 3). Les pré-versions (`1.2.3-beta`) sont refusées.
 fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
     let mut parts = text.strip_prefix('v').unwrap_or(text).split('.');
     let mut next = || parts.next()?.parse::<u64>().ok();
@@ -318,7 +318,7 @@ fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
     parts.next().is_none().then_some(version)
 }
 
-/// Prints a message with the margin of the console, line by line.
+/// Affiche un message avec la marge de la console, ligne par ligne.
 fn say(text: &str) {
     for line in text.lines() {
         if line.is_empty() {

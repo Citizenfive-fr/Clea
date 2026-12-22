@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Configuration initiale — Cléa</title>
+  <title>Premier lancement - Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
@@ -16,56 +16,16 @@
     }
     .setup-card {
       width: 100%;
-      max-width: 440px;
-      padding: 2.5rem;
+      max-width: 460px;
+      padding: 2.75rem 3rem;
     }
-    .setup-logo {
-      font-size: 1.5rem;
-      font-weight: 700;
-      color: var(--brand-teal);
-      -webkit-text-fill-color: var(--brand-teal);
-      margin-bottom: 0.25rem;
-    }
-    .setup-subtitle {
-      color: var(--muted-fg);
-      font-size: 0.875rem;
-      margin-bottom: 2rem;
-    }
-    .setup-section {
-      font-size: 0.7rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted-fg);
-      margin: 1.5rem 0 0.75rem;
-    }
-    .setup-section:first-of-type { margin-top: 0; }
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 0.375rem;
-      margin-bottom: 1rem;
-    }
-    .field label {
-      font-size: 0.875rem;
-      color: var(--fg);
-      font-weight: 500;
-    }
-    .field input {
-      background: var(--field-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.625rem 0.875rem;
-      font-size: 0.9rem;
-      font-family: inherit;
-      color: var(--fg);
-      outline: none;
-      transition: border-color 0.15s;
-    }
-    .field input:focus {
-      border-color: var(--primary);
-    }
-    .field input::placeholder { color: var(--muted-fg); }
+    .setup-logo { display: block; width: 2.75rem; height: 2.75rem; margin-bottom: 1.25rem; }
+    .setup-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem; }
+    .setup-subtitle { color: var(--muted-fg); line-height: 1.6; margin-bottom: 1.75rem; }
+    .setup-group { border: 0; margin: 0; padding: 0; }
+    .setup-group + .setup-group { margin-top: 1.5rem; }
+    .setup-group legend { padding: 0; margin-bottom: 0.75rem; font-size: 0.95rem; font-weight: 600; }
+    #continue-hint { margin-top: 0.5rem; }
     .hint {
       font-size: 0.75rem;
       color: var(--muted-fg);
@@ -77,19 +37,8 @@
       font-size: 0.95rem;
       font-weight: 600;
     }
-    .setup-error {
-      background: var(--danger-bg);
-      border: 1px solid var(--danger-line);
-      color: var(--danger-fg);
-      border-radius: 8px;
-      padding: 0.625rem 0.875rem;
-      font-size: 0.85rem;
-      margin-top: 1rem;
-      display: none;
-    }
-    .setup-error.visible { display: block; }
 
-    /* Recovery key, shown once after the setup */
+    /* Clé de secours, montrée une fois après le setup */
     .field-label { display: block; font-size: 0.875rem; font-weight: 500; color: var(--fg); }
     .recovery-title {
       font-size: 1.25rem;
@@ -144,7 +93,7 @@
 </head>
 <body>
   <div class="page">
-  <div class="animated-bg" aria-hidden="true">
+  <div class="aurora-bg" aria-hidden="true">
     <div class="orb orb--cyan"></div>
     <div class="orb orb--pink"></div>
     <div class="orb orb--teal"></div>
@@ -152,54 +101,69 @@
 
   <div class="setup-wrap">
     <div class="card setup-card">
-      <div class="setup-logo">Cléa</div>
-      <p class="setup-subtitle">Configuration initiale : crée ton espace de travail.</p>
+      <svg class="setup-logo" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="g-setup" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+            <stop offset="0%"   stop-color="var(--brand-cyan)" />
+            <stop offset="55%"  stop-color="var(--brand-teal)" />
+            <stop offset="100%" stop-color="var(--brand-pink)" />
+          </linearGradient>
+        </defs>
+        <path d="M16 2a14 14 0 1 0 9.9 23.9l-3.2-3.1A9.6 9.6 0 1 1 22.7 9.2l3.2-3.1A14 14 0 0 0 16 2Z" fill="url(#g-setup)" />
+        <circle cx="16" cy="16" r="4.2" fill="url(#g-setup)" />
+      </svg>
+      <div class="setup-intro">
+        <h1 class="setup-title">Premier lancement</h1>
+        <p class="setup-subtitle">Crée ton organisation et ton compte.</p>
+      </div>
 
       <form id="setup-form" novalidate>
-        <p class="setup-section">Organisation</p>
+        <fieldset class="setup-group">
+          <legend>Organisation</legend>
+          <div class="field">
+            <label for="org_name">Nom de l'organisation</label>
+            <input id="org_name" name="org_name" type="text"
+                   placeholder="Nom de ton entreprise" autocomplete="organization" required>
+          </div>
+        </fieldset>
 
-        <div class="field">
-          <label for="org_name">Nom de l'organisation</label>
-          <input id="org_name" name="org_name" type="text"
-                 placeholder="Ma Société" autocomplete="organization" required>
-        </div>
+        <fieldset class="setup-group">
+          <legend>Ton compte (propriétaire)</legend>
+          <div class="field">
+            <label for="username">Nom d'utilisateur</label>
+            <input id="username" name="username" type="text"
+                   placeholder="prenom.nom" maxlength="50" autocomplete="username" required>
+          </div>
 
-        <p class="setup-section">Compte administrateur</p>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email"
+                   placeholder="prenom@entreprise.fr" autocomplete="email" required>
+          </div>
 
-        <div class="field">
-          <label for="username">Nom d'utilisateur</label>
-          <input id="username" name="username" type="text"
-                 placeholder="admin" maxlength="50" autocomplete="username" required>
-        </div>
+          <div class="field">
+            <label for="password">Mot de passe</label>
+            <input id="password" name="password" type="password"
+                   autocomplete="new-password" maxlength="128" required aria-describedby="password-hint">
+            <span class="hint" id="password-hint">Entre 12 et 128 caractères.</span>
+          </div>
 
-        <div class="field">
-          <label for="email">Email</label>
-          <input id="email" name="email" type="email"
-                 placeholder="admin@exemple.fr" autocomplete="email" required>
-        </div>
+          <div class="field">
+            <label for="password_confirm">Confirmer le mot de passe</label>
+            <input id="password_confirm" name="password_confirm" type="password"
+                   autocomplete="new-password" maxlength="128" required>
+          </div>
+        </fieldset>
 
-        <div class="field">
-          <label for="password">Mot de passe</label>
-          <input id="password" name="password" type="password"
-                 placeholder="12 caractères minimum" autocomplete="new-password" maxlength="128" required>
-          <span class="hint">Entre 12 et 128 caractères.</span>
-        </div>
+        <div class="form-msg form-msg--error" id="setup-error" role="alert"></div>
 
-        <div class="field">
-          <label for="password_confirm">Confirmer le mot de passe</label>
-          <input id="password_confirm" name="password_confirm" type="password"
-                 autocomplete="new-password" maxlength="128" required>
-        </div>
-
-        <div class="setup-error" id="setup-error" role="alert"></div>
-
-        <button type="submit" class="btn setup-btn">Créer l'espace de travail</button>
+        <button type="submit" class="btn setup-btn">Créer l'organisation</button>
       </form>
 
       <section id="recovery-step" hidden aria-labelledby="recovery-title">
         <h1 id="recovery-title" class="recovery-title" tabindex="-1">Ta clé de secours</h1>
         <p class="recovery-text">
-          Elle sert à récupérer les données chiffrées de ton organisation si la clé maîtresse
+          Elle sert à récupérer les données de ton organisation si la clé maîtresse
           du serveur est perdue. <strong>Elle ne sera plus jamais affichée.</strong>
         </p>
         <p class="recovery-text" id="recovery-help">
@@ -208,11 +172,11 @@
         </p>
         <details class="keys-explainer" open>
           <summary class="keys-explainer__title">Comment marchent les clés de Cléa ?</summary>
-          <p>Cléa utilise un système tri-clés pour chiffrer tes données. Chaque clé a un nom qui lui est propre et un rôle unique.</p>
-          <p><strong>La clé de l'organisation</strong> permet de chiffrer tes données sensibles qui sont stockées dans Cléa. Cette clé est directement enfermée et chiffrée par la clé maîtresse et celle de secours dans la base, personne ne peut la voir. Elle peut être ouverte avec la clé maîtresse ou celle de secours. Pour savoir en détail quelles sont les données qui sont chiffrées, tu peux consulter <a href="https://github.com/Citizenfive-fr/Clea/wiki/Chiffrement" target="_blank" rel="noopener noreferrer">la page du wiki sur le chiffrement (s'ouvre dans un nouvel onglet)</a>.</p>
-          <p><strong>La clé maîtresse</strong> est essentielle pour le bon fonctionnement quotidien de Cléa car elle permet d'ouvrir la clé de l'organisation et donc de déchiffrer le contenu chiffré. Cette clé doit être gardée par la personne qui gère et maintient le serveur où Cléa est hébergée. Cléa doit pouvoir accéder à cette clé au moment où il est nécessaire de déchiffrer le contenu. Il est conseillé de faire une copie de cette clé en dehors du serveur.</p>
-          <p><strong>La clé de secours</strong> fait office de double de secours pour ouvrir la clé de l'organisation si tu as perdu la clé maîtresse. Il est fortement conseillé que tu gardes cette clé toi-même et que tu ne l'utilises qu'en cas de besoin dans Cléa.</p>
-          <p>Dans le cas où la clé maîtresse et la clé de secours sont perdues, il ne sera plus possible de déchiffrer le contenu sensible.</p>
+          <p>Cléa protège tes données avec trois clés.</p>
+          <p><strong>La clé de l'organisation</strong> chiffre tes données. Elle n'est jamais enregistrée en clair : elle est verrouillée par les deux clés suivantes. <a href="https://github.com/Citizenfive-fr/Clea/wiki/Chiffrement" target="_blank" rel="noopener noreferrer">Voir ce qui est chiffré<span class="sr-only"> (s'ouvre dans un nouvel onglet)</span></a>.</p>
+          <p><strong>La clé maîtresse</strong> ouvre la clé de l'organisation au quotidien. La personne qui gère le serveur la garde, avec une copie en dehors du serveur.</p>
+          <p><strong>La clé de secours</strong> ouvre aussi la clé de l'organisation, si la clé maîtresse est perdue. Garde-la toi-même et ne t'en sers qu'en cas de besoin.</p>
+          <p>Si ces deux clés sont perdues, toutes les données de l'organisation deviennent illisibles, définitivement.</p>
         </details>
 
         <label for="recovery-key" class="field-label">Clé de secours</label>
@@ -226,7 +190,7 @@
           <input type="checkbox" id="saved-check" aria-describedby="continue-hint">
           <span>J'ai sauvegardé cette clé dans un endroit sûr</span>
         </label>
-        <p id="continue-hint" class="hint" style="margin-top:0.5rem">Coche la case pour continuer.</p>
+        <p id="continue-hint" class="hint">Coche la case pour continuer.</p>
 
         <button type="button" id="continue-btn" class="btn setup-btn" disabled>Continuer</button>
       </section>
@@ -234,8 +198,9 @@
   </div>
   </div><!-- /.page -->
 
+  <script src="/js/common.js"></script>
   <script>
-    // Redirect if already configured
+    // Redirige si l'instance est déjà configurée
     fetch('/api/setup/status')
       .then(r => r.json())
       .then(data => { if (data.completed) window.location.href = '/'; })
@@ -246,12 +211,11 @@
 
     function showError(msg) {
       error.textContent = msg;
-      error.classList.add('visible');
     }
 
     form.addEventListener('submit', async e => {
       e.preventDefault();
-      error.classList.remove('visible');
+      error.textContent = '';
 
       const org_name         = form.org_name.value.trim();
       const username         = form.username.value.trim();
@@ -277,7 +241,7 @@
         });
 
         if (res.status === 201) {
-          const data = await res.json().catch(() => ({}));
+          const data = await readJson(res);
           if (data.recovery_key) {
             showRecoveryKey(data.recovery_key);
           } else {
@@ -286,7 +250,7 @@
           return;
         }
 
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         showError(data.error || "Une erreur est survenue.");
       } catch {
         showError("Impossible de contacter le serveur.");
@@ -296,7 +260,7 @@
       }
     });
 
-    // Recovery key: shown once, the owner must confirm it is saved before leaving
+    // Clé de secours : montrée une fois, le propriétaire doit confirmer l'avoir notée avant de partir
     const recoveryStep = document.getElementById('recovery-step');
     const recoveryKey  = document.getElementById('recovery-key');
     const copyBtn      = document.getElementById('copy-btn');
@@ -314,7 +278,7 @@
 
     function showRecoveryKey(key) {
       form.hidden = true;
-      document.querySelector('.setup-subtitle').hidden = true;
+      document.querySelector('.setup-intro').hidden = true;
       recoveryKey.value = key;
       recoveryStep.hidden = false;
       document.getElementById('recovery-title').focus();

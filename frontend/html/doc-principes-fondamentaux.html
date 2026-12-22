@@ -3,73 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Les principes fondamentaux — Cléa</title>
+  <title>Les principes fondamentaux - Cléa</title>
   <meta name="description" content="Les 7 principes fondamentaux du RGPD : licéité, finalité, minimisation, exactitude, conservation, intégrité et accountability." />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css" />
-  <style>
-    .doc-article {
-      max-width: 760px; margin: 0 auto; padding: 1rem 0 2rem;
-    }
-    .doc-article__back {
-      display: inline-flex; align-items: center; gap: 0.375rem;
-      font-size: 0.8rem; color: var(--soft-fg); margin-bottom: 2.5rem;
-      transition: color .15s;
-    }
-    .doc-article__back:hover { color: var(--fg); }
-    .doc-article__title {
-      margin: 0.5rem 0 2.5rem; font-size: clamp(1.5rem, 3vw, 1.875rem);
-      font-weight: 600; letter-spacing: -0.03em; line-height: 1.2;
-    }
-    .doc-block { margin-bottom: 2.5rem; }
-    .doc-block__h2 {
-      font-size: 1.15rem; font-weight: 700; color: var(--fg);
-      margin-bottom: 1rem; padding-bottom: .5rem;
-      border-bottom: 1px solid var(--frost-line);
-    }
-    .doc-block__h3 {
-      font-size: 1rem; font-weight: 600; color: var(--brand-teal);
-      margin: 1.25rem 0 .625rem;
-    }
-    .doc-p { font-size: .925rem; line-height: 1.75; color: var(--fg); margin-bottom: .75rem; }
-    .doc-def {
-      margin: .75rem 0 .75rem 1rem; padding-left: 1rem;
-      border-left: 2px solid var(--frost-line);
-    }
-    .doc-def__label {
-      font-size: .8rem; font-weight: 600; text-transform: uppercase;
-      letter-spacing: .06em; color: var(--muted-fg); margin-bottom: .25rem;
-    }
-    .doc-def__body { font-size: .9rem; line-height: 1.7; }
-    .doc-callout {
-      margin: 1rem 0; padding: 1rem 1.25rem; 
-      background: color-mix(in oklch, var(--brand-teal) 10%, transparent);
-      box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--brand-teal) 30%, transparent); border-radius: 1rem;
-    }
-    .doc-callout__label {
-      font-size: .75rem; font-weight: 700; text-transform: uppercase;
-      letter-spacing: .08em; color: var(--brand-teal); margin-bottom: .4rem;
-    }
-    .doc-callout__body { font-size: .9rem; line-height: 1.7; }
-    .doc-note {
-      margin: .75rem 0; padding: .75rem 1rem; 
-      background: var(--frost-surface); box-shadow: inset 0 0 0 1px var(--frost-line); border-radius: 1rem;
-      font-size: .85rem; line-height: 1.6; color: var(--muted-fg); font-style: italic;
-    }
-    .doc-link {
-      color: var(--brand-cyan); text-decoration: underline;
-      text-underline-offset: 3px; transition: color .15s;
-    }
-    .doc-link:hover { color: var(--brand-teal); }
-    .doc-divider { border: none; border-top: 1px solid var(--frost-line); margin: 2.5rem 0; }
-  </style>
 </head>
 <body>
 <a href="#doc-main" class="sr-only sr-only--focusable">Aller au contenu</a>
 
 <div class="page">
 
-  <div class="animated-bg" aria-hidden="true">
+  <div class="aurora-bg" aria-hidden="true">
     <div class="orb orb--cyan"></div>
     <div class="orb orb--pink"></div>
     <div class="orb orb--teal"></div>
@@ -81,55 +25,55 @@
     <article class="doc-article">
 
       <a href="/documentation" class="doc-article__back">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><path d="m12 5-7 7 7 7"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5"/><path d="m12 5-7 7 7 7"/></svg>
         Tous les thèmes
       </a>
 
-      <p class="label">Thème 02</p>
+      <p class="label">Thème 2</p>
       <h1 class="doc-article__title">Les principes fondamentaux</h1>
 
       <div class="doc-block">
         <p class="doc-p">Le RGPD pose des <strong>principes</strong> qui sont des lignes directrices obligatoires devant être suivies lors de chaque traitement. Il y en a 7.</p>
 
         <div class="doc-def">
-          <p class="doc-def__label">Licéité, loyauté et transparence</p>
+          <h2 class="doc-def__label">Licéité, loyauté et transparence</h2>
           <p class="doc-def__body">Trois concepts en un principe : la collecte des données doit être licite, loyale et transparente.</p>
         </div>
 
         <div class="doc-def">
-          <p class="doc-def__label">Limitation des finalités</p>
+          <h2 class="doc-def__label">Limitation des finalités</h2>
           <p class="doc-def__body">Les données doivent être collectées pour un but (<strong>finalité</strong>) déterminé à l'avance, explicite et légitime. Des données collectées sans but précis, ou pour un but différent de celui énoncé au départ, sont illégales, sauf à des fins de recherche scientifique ou historique, ou à des fins statistiques.</p>
         </div>
 
         <div class="doc-def">
-          <p class="doc-def__label">Minimisation des données</p>
+          <h2 class="doc-def__label">Minimisation des données</h2>
           <p class="doc-def__body">Les données collectées pour une finalité prévue doivent être strictement nécessaires, pertinentes et adéquates au regard du but poursuivi.</p>
         </div>
 
         <div class="doc-def">
-          <p class="doc-def__label">Exactitude</p>
+          <h2 class="doc-def__label">Exactitude</h2>
           <p class="doc-def__body">Les données collectées doivent être à jour et exactes.</p>
         </div>
 
         <div class="doc-def">
-          <p class="doc-def__label">Limitation de conservation</p>
+          <h2 class="doc-def__label">Limitation de conservation</h2>
           <p class="doc-def__body">La durée de conservation des données ne doit pas excéder ce qui est strictement nécessaire au regard de la finalité poursuivie.</p>
-          <div class="doc-note" style="margin-top:.5rem">
+          <div class="doc-note doc-mt-sm">
             Les données peuvent être conservées plus longtemps si la finalité poursuivie est exclusivement la recherche scientifique, historique, archivistique dans l'intérêt public, ou statistique.
           </div>
         </div>
 
         <div class="doc-def">
-          <p class="doc-def__label">Intégrité et confidentialité</p>
+          <h2 class="doc-def__label">Intégrité et confidentialité</h2>
           <p class="doc-def__body">Le traitement des données doit se faire de manière sécurisée afin de les protéger contre les traitements illicites ou les possibles pertes, destructions et autres dégâts accidentels.</p>
         </div>
 
         <div class="doc-def">
-          <p class="doc-def__label">Accountability</p>
+          <h2 class="doc-def__label">Accountability</h2>
           <p class="doc-def__body">Le respect de ces différents principes doit pouvoir être <strong>prouvé</strong> par l'entité qui traite les données.</p>
         </div>
 
-        <div class="doc-callout" style="margin-top:2rem">
+        <div class="doc-callout doc-mt-lg">
           <p class="doc-callout__label">En clair et pour faire simple</p>
           <p class="doc-callout__body">Un traitement est légal s'il suit ces principes. C'est-à-dire qu'il doit être licite, loyal et transparent ; tout en étant collecté pour une finalité précise, sur des données strictement nécessaires, exactes et à jour, limitées dans le temps, de manière sécurisée, et tout cela de manière documentée pour pouvoir être démontré.</p>
         </div>

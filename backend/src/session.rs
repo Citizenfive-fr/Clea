@@ -6,7 +6,6 @@ use axum::{
         HeaderMap, HeaderValue,
     },
 };
-use rand::{rng, Rng};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
 use uuid::Uuid;
@@ -124,7 +123,7 @@ where
     }
 }
 
-/// Set-Cookie header for the session cookie (`max_age_secs = 0` with an empty token clears it).
+/// En-tête Set-Cookie du cookie de session (`max_age_secs = 0` avec un jeton vide l'efface).
 pub fn cookie_headers(secure_cookies: bool, token: &str, max_age_secs: i64) -> HeaderMap {
     let secure = if secure_cookies { "; Secure" } else { "" };
     let cookie = format!(
@@ -137,10 +136,10 @@ pub fn cookie_headers(secure_cookies: bool, token: &str, max_age_secs: i64) -> H
     headers
 }
 
-/// 256 random bits as hex: session, invitation and pending 2FA tokens, CSP nonces.
+/// 256 bits aléatoires en hex : jetons de session, d'invitation et de 2FA en attente, nonces CSP.
 pub fn random_token() -> String {
     let mut bytes = [0u8; 32];
-    rng().fill_bytes(&mut bytes);
+    crate::keys::fill_random(&mut bytes);
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -166,8 +165,8 @@ pub fn extract_session_token(headers: &axum::http::HeaderMap) -> Option<String> 
 mod tests {
     use super::*;
 
-    /// Session and invitation tokens are stored hashed: the format must never change,
-    /// or every stored session would stop matching.
+    /// Les jetons de session et d'invitation sont enregistrés hachés : le format ne doit jamais
+    /// changer, sinon aucune session enregistrée ne correspondrait plus.
     #[test]
     fn required_2fa_blocks_everything_but_its_activation() {
         assert!(check_2fa(false, "/api/users").is_ok());

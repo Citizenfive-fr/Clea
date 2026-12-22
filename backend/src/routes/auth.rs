@@ -22,7 +22,7 @@ use crate::{
     validation,
 };
 
-/// Before the first-launch setup there is no account yet: go to /setup instead.
+/// Avant le setup du premier lancement, il n'y a pas encore de compte : on va sur /setup.
 pub async fn login_page(State(state): State<AppState>) -> Response {
     if !crate::routes::app::setup_done(&state).await {
         return Redirect::to("/setup").into_response();
@@ -52,7 +52,7 @@ pub async fn login(
     let email = payload.email.trim().to_lowercase();
     let ip_key = client_key(&headers, peer, state.config.trust_proxy);
 
-    // Check rate limits before any DB work
+    // Vérifie les limites de tentatives avant tout accès à la base
     let banned = state
         .login_ip_limiter
         .check(&ip_key)
@@ -84,7 +84,7 @@ pub async fn login(
         None => (false, Uuid::nil(), Uuid::nil(), None),
     };
 
-    // Unknown user: verified against a dummy hash, so timing does not reveal accounts
+    // Utilisateur inconnu : vérifié contre un faux hash, pour que la durée ne révèle pas les comptes
     let password_ok = password::verify(&state, payload.password.clone(), db_hash).await?;
 
     if !found || !password_ok {
@@ -102,8 +102,8 @@ pub async fn login(
         ));
     }
 
-    // Clear the email counter on success. The IP counter is kept on purpose:
-    // otherwise an attacker owning one valid account could reset it at will.
+    // En cas de succès, on remet à zéro le compteur de l'email. Celui de l'IP est gardé exprès :
+    // sinon un attaquant qui a un compte valide pourrait le remettre à zéro quand il veut.
     state.login_email_limiter.clear_failures(&email);
 
     // Rôle et état de la 2FA chiffrés : lus seulement une fois le mot de passe vérifié
@@ -122,7 +122,7 @@ pub async fn login(
         &row.get::<String, _>("totp_enabled"),
     )?;
 
-    // If 2FA is enabled: return a short-lived pending token instead of a session
+    // Si la 2FA est active : renvoie un jeton en attente de courte durée au lieu d'une session
     if totp_enabled {
         let pending_token = create_pending_token(&state, user_id);
         return Ok((
@@ -139,7 +139,7 @@ pub async fn logout(State(state): State<AppState>, req_headers: HeaderMap) -> im
     if let Some(token) = extract_session_token(&req_headers) {
         let token_hash = hash_token(&token);
 
-        // Fetch user info for audit log before deleting
+        // Lit les infos de l'utilisateur pour le journal d'audit avant la suppression
         if let Ok(Some(row)) = sqlx::query(
             "SELECT s.user_id, u.organization_id
              FROM sessions s JOIN users u ON u.id = s.user_id
@@ -222,7 +222,7 @@ pub async fn change_password(
         .execute(&mut *tx)
         .await?;
 
-    // Invalidate all sessions (forces re-login on all devices)
+    // Supprime toutes les sessions (reconnexion obligatoire sur tous les appareils)
     sqlx::query("DELETE FROM sessions WHERE user_id = $1")
         .bind(session.user_id)
         .execute(&mut *tx)
@@ -243,7 +243,7 @@ pub async fn change_password(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Shared session creation logic used by login and 2FA verify.
+/// Création de session commune à la connexion et à la vérification 2FA.
 pub async fn create_session(
     state: &AppState,
     user_id: Uuid,

@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Équipe — Cléa</title>
+  <title>Équipe - Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
     .page-wrap { max-width: 800px; margin: 0 auto; padding: 1rem 0 2rem; }
 
+    .table-card { padding: 0; overflow: hidden; }
     .users-table { width: 100%; border-collapse: collapse; }
     .users-table th {
-      text-align: left; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 500;
-      text-transform: uppercase; letter-spacing: 0.08em;
+      text-align: left; font-size: 0.8125rem; font-weight: 600;
       color: var(--soft-fg); padding: 0.9rem 1rem;
       background: color-mix(in oklch, var(--bg) 25%, transparent);
     }
@@ -25,8 +25,10 @@
     .users-table th:last-child, .users-table td:last-child { padding-right: 1.5rem; text-align: right; }
     .users-table .user-name { display: block; font-weight: 500; }
     .users-table .user-email { display: block; font-size: 0.8125rem; color: var(--soft-fg); overflow-wrap: anywhere; }
-    .row-actions { display: inline-flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; }
-    .btn-danger { color: var(--danger-fg); }
+    .users-table td.table-state { color: var(--soft-fg); text-align: center; padding: 2rem; }
+    .row-actions { display: inline-flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+    .row-actions .btn { font-size: 0.8rem; padding: 0.25rem 0.6rem; }
+    .row-confirm { font-size: 0.85rem; }
     .role-badge {
       display: inline-block; padding: 0.2rem 0.6rem;
       border-radius: 9999px; font-size: 0.75rem; font-weight: 600;
@@ -34,11 +36,13 @@
     .role-owner  { background: color-mix(in oklch, var(--brand-cyan) 18%, transparent); color: var(--brand-cyan); }
     .role-admin  { background: color-mix(in oklch, var(--brand-teal) 18%, transparent); color: var(--brand-teal); }
     .role-member { background: color-mix(in oklch, var(--fg) 8%, transparent); color: var(--soft-fg); }
+    #team-error { margin: 0 0 1rem; }
 
     .invite-section { margin-top: 1.5rem; padding: 1.5rem; }
     .invite-title { font-size: 1rem; font-weight: 600; margin-bottom: 1.25rem; }
     .invite-form { display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; }
-    .invite-form .field { flex: 1; min-width: 180px; margin: 0; }
+    .invite-form .field { flex: 1; min-width: 180px; margin: 0; gap: 0; }
+    .invite-form .field--role { max-width: 160px; }
     .invite-form .field label { font-size: 0.875rem; font-weight: 500; display: block; margin-bottom: 0.375rem; }
     .invite-form input, .invite-form select {
       width: 100%;
@@ -61,9 +65,7 @@
       border: 1px solid var(--success-line);
       border-radius: 1rem;
       padding: 1rem;
-      display: none;
     }
-    .invite-result.visible { display: block; }
     .invite-result-label { font-size: 0.8rem; color: var(--muted-fg); margin-bottom: 0.5rem; }
     .invite-link-wrap { display: flex; gap: 0.5rem; align-items: center; }
     .invite-link {
@@ -74,18 +76,12 @@
       font-family: var(--font-mono);
     }
     .copy-btn { flex-shrink: 0; }
-
-    .error-msg {
-      color: var(--danger-fg); font-size: 0.85rem;
-      margin-top: 0.75rem; display: none;
-    }
-    .error-msg.visible { display: block; }
   </style>
 </head>
 <body>
   <a href="#main" class="sr-only sr-only--focusable">Aller au contenu</a>
   <div class="page">
-    <div class="animated-bg" aria-hidden="true">
+    <div class="aurora-bg" aria-hidden="true">
       <div class="orb orb--cyan"></div>
       <div class="orb orb--pink"></div>
       <div class="orb orb--teal"></div>
@@ -96,12 +92,13 @@
       <main class="main" id="main">
     <div class="page-wrap">
       <header class="page-intro">
-        <p class="label">Administration</p>
         <h1 class="page-intro__title">Équipe</h1>
-        <p class="page-intro__desc">Les personnes qui ont accès à Cléa, et les invitations en cours.</p>
+        <p class="page-intro__desc">Les personnes qui ont accès à Cléa.</p>
       </header>
 
-      <div class="card" style="padding: 0; overflow: hidden;">
+      <p class="form-msg form-msg--error" id="team-error" role="alert"></p>
+
+      <div class="card table-card">
         <table class="users-table" id="users-table">
           <thead>
             <tr>
@@ -111,37 +108,37 @@
             </tr>
           </thead>
           <tbody id="users-body">
-            <tr><td colspan="4" style="color:var(--soft-fg); text-align:center; padding:2rem;">Chargement…</td></tr>
+            <tr><td colspan="3" class="table-state">Chargement…</td></tr>
           </tbody>
         </table>
       </div>
 
-      <section class="invite-section card" id="invite-section" style="display:none" aria-labelledby="invite-title">
+      <section class="invite-section card" id="invite-section" hidden aria-labelledby="invite-title">
         <h2 class="invite-title" id="invite-title">Inviter une personne</h2>
-        <div class="invite-form">
+        <form class="invite-form" id="invite-form" novalidate>
           <div class="field">
             <label for="invite-username">Nom d'utilisateur</label>
             <input id="invite-username" type="text" placeholder="prenom.nom" maxlength="50">
           </div>
           <div class="field">
             <label for="invite-email">Email</label>
-            <input id="invite-email" type="email" placeholder="collaborateur@exemple.fr">
+            <input id="invite-email" type="email" placeholder="prenom@entreprise.fr">
           </div>
-          <div class="field" style="max-width:160px">
+          <div class="field field--role">
             <label for="invite-role">Rôle</label>
             <select id="invite-role">
               <option value="member">Membre</option>
               <option value="admin">Admin</option>
             </select>
           </div>
-          <button class="btn btn--primary" id="invite-btn" style="margin-bottom:1px">Générer le lien</button>
-        </div>
-        <div class="error-msg" id="invite-error"></div>
-        <div class="invite-result" id="invite-result">
-          <p class="invite-result-label">Lien d'invitation, valable 72 h. Envoie-le toi-même à la personne :</p>
+          <button type="submit" class="btn btn--primary" id="invite-btn">Générer le lien</button>
+        </form>
+        <p class="form-msg form-msg--error" id="invite-error" role="alert"></p>
+        <div class="invite-result" id="invite-result" hidden>
+          <p class="invite-result-label" id="invite-result-label"></p>
           <div class="invite-link-wrap">
             <span class="invite-link" id="invite-link-text"></span>
-            <button class="btn btn--outline copy-btn" id="copy-btn">Copier</button>
+            <button type="button" class="btn btn--outline copy-btn" id="copy-btn">Copier</button>
           </div>
         </div>
       </section>
@@ -150,6 +147,7 @@
     </div>
   </div>
 
+  <script src="/js/common.js"></script>
   <script>
     let currentUser = null;
 
@@ -157,24 +155,15 @@
       .then(r => { if (!r.ok) window.location.href = '/login'; return r.json(); })
       .then(user => {
         currentUser = user;
-        // Only the owner can invite admins (enforced server side too)
+        // Seul le propriétaire peut inviter des admins (vérifié aussi côté serveur)
         if (user.role !== 'owner') {
           const adminOption = document.querySelector('#invite-role option[value="admin"]');
           if (adminOption) adminOption.remove();
         }
-        document.getElementById('invite-section').style.display = 'block';
+        byId('invite-section').hidden = false;
         loadUsers();
       })
       .catch(() => window.location.href = '/login');
-
-    // Construit un élément : les attributs passent par setAttribute et le texte par des nœuds
-    // texte, donc une donnée de l'API ne peut jamais devenir du HTML
-    function el(tag, attrs = {}, ...children) {
-      const node = document.createElement(tag);
-      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-      node.append(...children.filter(c => c !== null));
-      return node;
-    }
 
     const ROLES = { owner: 'Propriétaire', admin: 'Admin', member: 'Membre' };
 
@@ -183,14 +172,12 @@
       return el('span', { class: known ? `role-badge role-${role}` : 'role-badge' }, known ? ROLES[role] : String(role));
     }
 
-    function actionButton(action, label, extraClass, u) {
+    function actionButton(action, label, style, u) {
       return el('button', {
         type: 'button',
-        class: `btn btn--ghost${extraClass}`,
-        style: 'font-size:0.8rem;padding:0.25rem 0.6rem',
+        class: `btn ${style}`,
         'data-action': action,
         'data-id': String(u.id),
-        'data-email': String(u.email),
       }, label);
     }
 
@@ -206,10 +193,9 @@
       fetch('/api/users')
         .then(r => r.json())
         .then(users => {
-          const tbody = document.getElementById('users-body');
+          const tbody = byId('users-body');
           if (!users.length) {
-            tbody.replaceChildren(el('tr', {},
-              el('td', { colspan: '3', style: 'color:var(--muted-fg);text-align:center;padding:2rem' }, 'Aucun membre')));
+            tbody.replaceChildren(el('tr', {}, el('td', { colspan: '3', class: 'table-state' }, 'Aucun membre')));
             return;
           }
           tbody.replaceChildren(...users.map(u => {
@@ -220,47 +206,60 @@
                 el('span', { class: 'user-email' }, String(u.email))),
               el('td', {}, roleBadge(u.role)),
               el('td', {},
-                el('div', { class: 'row-actions' },
-                  manageable ? actionButton('logoutUser', 'Déconnecter', '', u) : null,
-                  manageable ? actionButton('deleteUser', 'Supprimer', ' btn-danger', u) : null)));
+                manageable ? el('div', { class: 'row-actions' },
+                  actionButton('askLogout', 'Déconnecter', 'btn--ghost', u),
+                  actionButton('askDelete', 'Supprimer', 'btn--danger', u)) : null));
           }));
         });
     }
 
-    async function logoutUser(id, email) {
-      if (!confirm(`Déconnecter ${email} de toutes ses sessions ?`)) return;
-      const res = await fetch(`/api/users/${id}/sessions`, { method: 'DELETE' });
-      if (res.ok) {
-        loadUsers();
-      } else {
-        const d = await res.json().catch(() => ({}));
-        alert(d.error || 'Erreur.');
-      }
+    // Confirmation dans la ligne : remplace les boutons par la question, Confirmer et Annuler
+    function askConfirm(btn, question, confirmLabel, run) {
+      byId('team-error').textContent = '';
+      const cell = btn.closest('td');
+      const original = [...cell.childNodes];
+      const cancel = el('button', { type: 'button', class: 'btn btn--ghost' }, 'Annuler');
+      const ok = el('button', { type: 'button', class: 'btn btn--danger' }, confirmLabel);
+      cell.replaceChildren(el('div', { class: 'row-actions', role: 'group', 'aria-label': question },
+        el('span', { class: 'row-confirm' }, question), ok, cancel));
+      // Le focus va sur Annuler : deux Entrée de suite ne suppriment rien par accident
+      cancel.focus();
+      cancel.addEventListener('click', () => {
+        cell.replaceChildren(...original);
+        btn.focus();
+      });
+      ok.addEventListener('click', async () => {
+        ok.disabled = true;
+        const res = await fetch(run.url, { method: 'DELETE' }).catch(() => null);
+        if (res && res.ok) { loadUsers(); return; }
+        cell.replaceChildren(...original);
+        btn.focus();
+        byId('team-error').textContent = res ? ((await readJson(res)).error || 'Erreur.') : 'Impossible de contacter le serveur.';
+      });
     }
 
-    async function deleteUser(id, email) {
-      if (!confirm(`Supprimer ${email} ?`)) return;
-      const res = await fetch(`/api/users/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        loadUsers();
-      } else {
-        const d = await res.json().catch(() => ({}));
-        alert(d.error || 'Erreur.');
+    // Durée lisible : 72 h devient « 3 jours »
+    function duration(hours) {
+      if (hours >= 24 && hours % 24 === 0) {
+        const days = hours / 24;
+        return `${days} jour${days > 1 ? 's' : ''}`;
       }
+      return `${hours} h`;
     }
 
-    document.getElementById('invite-btn').addEventListener('click', async () => {
-      const username = document.getElementById('invite-username').value.trim();
-      const email    = document.getElementById('invite-email').value.trim();
-      const role     = document.getElementById('invite-role').value;
-      const errEl    = document.getElementById('invite-error');
-      errEl.classList.remove('visible');
-      document.getElementById('invite-result').classList.remove('visible');
+    byId('invite-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = byId('invite-username').value.trim();
+      const email    = byId('invite-email').value.trim();
+      const role     = byId('invite-role').value;
+      const errEl    = byId('invite-error');
+      errEl.textContent = '';
+      byId('invite-result').hidden = true;
 
-      if (!username) { errEl.textContent = 'Nom d\'utilisateur requis.'; errEl.classList.add('visible'); return; }
-      if (!email)    { errEl.textContent = 'Email requis.'; errEl.classList.add('visible'); return; }
+      if (!username) { errEl.textContent = 'Nom d\'utilisateur requis.'; return; }
+      if (!email)    { errEl.textContent = 'Email requis.'; return; }
 
-      const btn = document.getElementById('invite-btn');
+      const btn = byId('invite-btn');
       btn.disabled = true;
 
       try {
@@ -269,39 +268,44 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, email, role }),
         });
-        const data = await res.json().catch(() => ({}));
+        const data = await readJson(res);
         if (!res.ok) {
           errEl.textContent = data.error || 'Erreur.';
-          errEl.classList.add('visible');
           return;
         }
-        const link = `${window.location.origin}/invite?token=${data.token}`;
-        document.getElementById('invite-link-text').textContent = link;
-        document.getElementById('invite-result').classList.add('visible');
-        document.getElementById('invite-username').value = '';
-        document.getElementById('invite-email').value = '';
+        byId('invite-result-label').textContent =
+          `Lien d'invitation, valable ${duration(data.hours)}. Envoie-le toi-même à la personne :`;
+        byId('invite-link-text').textContent = `${window.location.origin}/invite?token=${data.token}`;
+        byId('invite-result').hidden = false;
+        byId('invite-username').value = '';
+        byId('invite-email').value = '';
         loadUsers();
+      } catch {
+        errEl.textContent = 'Impossible de contacter le serveur.';
       } finally {
         btn.disabled = false;
       }
     });
 
-    document.getElementById('copy-btn').addEventListener('click', () => {
-      const text = document.getElementById('invite-link-text').textContent;
-      navigator.clipboard.writeText(text).then(() => {
-        const btn = document.getElementById('copy-btn');
-        btn.textContent = 'Copié !';
-        setTimeout(() => btn.textContent = 'Copier', 2000);
+    byId('copy-btn').addEventListener('click', () => {
+      const btn = byId('copy-btn');
+      navigator.clipboard.writeText(byId('invite-link-text').textContent).then(() => {
+        btn.textContent = 'Lien copié';
+        setTimeout(() => { btn.textContent = 'Copier'; }, 2000);
       });
     });
 
-    // Inline handlers are blocked by the CSP: one delegated listener instead
+    // La CSP bloque les gestionnaires en ligne : un seul écouteur délégué à la place
     document.addEventListener('click', (e) => {
-      const el = e.target.closest('[data-action]');
-      if (!el) return;
-      const { action, id, email } = el.dataset;
-      if (action === 'logoutUser') logoutUser(id, email);
-      if (action === 'deleteUser') deleteUser(id, email);
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const { action, id } = btn.dataset;
+      if (action === 'askLogout') {
+        askConfirm(btn, 'Déconnecter cette personne partout ?', 'Déconnecter', { url: `/api/users/${id}/sessions` });
+      }
+      if (action === 'askDelete') {
+        askConfirm(btn, 'Supprimer ce compte ?', 'Supprimer', { url: `/api/users/${id}` });
+      }
     });
   </script>
   <script src="/js/recovery-notice.js"></script>

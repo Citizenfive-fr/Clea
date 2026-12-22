@@ -9,14 +9,14 @@ pub const INVITATION_HOURS: RangeInclusive<i64> = 1..=336;
 #[derive(Clone)]
 pub struct Config {
     pub database_url: String,
-    /// Master key chosen by the host (APP_KEY_FILE, or APP_SECRET_KEY). Never stored in the database.
+    /// Clé maîtresse choisie par l'hébergeur (APP_KEY_FILE ou APP_SECRET_KEY). Jamais enregistrée en base.
     pub master_key: String,
     pub session_duration_hours: i64,
     pub invitation_duration_hours: i64,
     pub secure_cookies: bool,
-    /// Read the client IP from X-Forwarded-For (only behind our own reverse proxy)
+    /// Lire l'IP du client dans X-Forwarded-For (seulement derrière notre propre reverse proxy)
     pub trust_proxy: bool,
-    /// Folder of the encrypted backups (BACKUP_DIR). Without it, backups are off.
+    /// Dossier des sauvegardes chiffrées (BACKUP_DIR). Sans lui, les sauvegardes sont désactivées.
     pub backup_dir: Option<std::path::PathBuf>,
 }
 
@@ -45,12 +45,12 @@ impl Config {
     }
 }
 
-/// 64 hex characters = 256 random bits: the minimum is `openssl rand -hex 32`, the advised
-/// `openssl rand -hex 64` (128 chars) gives some margin
+/// 64 caractères hex = 256 bits aléatoires : le minimum est `openssl rand -hex 32`, et
+/// `openssl rand -hex 64` (128 caractères), conseillé, laisse de la marge
 const MASTER_KEY_MIN_HEX: usize = 64;
 
-/// APP_KEY_FILE (a file holding the key, e.g. a Docker secret) wins over APP_SECRET_KEY.
-/// Errors never include the key itself.
+/// APP_KEY_FILE (un fichier qui contient la clé, ex. un secret Docker) passe avant APP_SECRET_KEY.
+/// Les erreurs ne contiennent jamais la clé.
 fn resolve_master_key(file: Option<&str>, env_key: Option<&str>) -> Result<String, String> {
     match (file, env_key) {
         (Some(path), _) => read_master_key_file(path, "APP_KEY_FILE"),
@@ -61,7 +61,7 @@ fn resolve_master_key(file: Option<&str>, env_key: Option<&str>) -> Result<Strin
     }
 }
 
-/// Reads a master key from a file (surrounding spaces and line breaks ignored) and checks it.
+/// Lit une clé maîtresse dans un fichier (espaces et retours à la ligne autour ignorés) et la vérifie.
 pub fn read_master_key_file(path: &str, source: &str) -> Result<String, String> {
     let content = std::fs::read_to_string(path)
         .map_err(|e| format!("Lecture de {source} impossible ({path}) : {e}"))?;
@@ -69,7 +69,7 @@ pub fn read_master_key_file(path: &str, source: &str) -> Result<String, String> 
 }
 
 pub fn check_master_key(key: String, source: &str) -> Result<String, String> {
-    // Hex only: a random key, not a passphrase (HKDF is fast, a weak phrase could be guessed)
+    // Hex seulement : une clé aléatoire, pas une phrase (HKDF est rapide, une phrase faible se devinerait)
     if key.len() < MASTER_KEY_MIN_HEX || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(format!(
             "Clé maîtresse invalide dans {source} : il faut au moins {MASTER_KEY_MIN_HEX} \
@@ -152,7 +152,7 @@ mod tests {
         assert!(resolve_master_key(None, None).is_err());
         let err = resolve_master_key(None, Some("short-secret")).unwrap_err();
         assert!(err.contains("64") && !err.contains("short-secret"));
-        // Long enough but not hex: a passphrase is refused
+        // Assez longue mais pas en hex : une phrase est refusée
         let phrase = "correct horse battery staple correct horse battery staple 1234";
         assert!(resolve_master_key(None, Some(phrase)).is_err());
         let path = temp_file("short", "tiny\n");

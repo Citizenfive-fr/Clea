@@ -1,9 +1,10 @@
-//! Admin commands, run from the command line by the host (never through the web interface).
+//! Commandes d'administration, lancées en ligne de commande par l'hébergeur (jamais par
+//! l'interface web).
 //!
-//! Keys are always read from a file or from standard input (`-`), never passed as arguments:
-//! arguments are visible to other users in `ps` and are kept in the shell history.
-//! Standard input is what works with Docker, where the container user cannot read a
-//! host file restricted with `chmod 600`.
+//! Les clés sont toujours lues dans un fichier ou sur l'entrée standard (`-`), jamais passées
+//! en argument : les arguments sont visibles des autres utilisateurs dans `ps` et restent dans
+//! l'historique du shell. L'entrée standard marche avec Docker, où l'utilisateur du conteneur
+//! ne peut pas lire un fichier de l'hôte protégé par `chmod 600`.
 
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
@@ -72,7 +73,7 @@ pub enum Command {
     Audit,
 }
 
-/// Parses the arguments after the program name. Unknown input gives the usage text as error.
+/// Lit les arguments après le nom du programme. Une saisie inconnue renvoie l'aide comme erreur.
 pub fn parse(args: &[String]) -> Result<Command, String> {
     match args {
         [] => Ok(Command::Serve),
@@ -92,7 +93,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     }
 }
 
-/// An organization with its new recovery key (shown once, never stored).
+/// Une organisation et sa nouvelle clé de secours (montrée une fois, jamais enregistrée).
 pub struct Renewed {
     pub name: String,
     pub new_recovery_key: Zeroizing<String>,
@@ -105,12 +106,12 @@ fn readable_name(key: &keys::OrgKey, id: Uuid, stored: String) -> String {
         .unwrap_or_else(|_| "(nom illisible)".to_string())
 }
 
-/// `clea recover`: reopens the organization key with the recovery key and locks it again
-/// with the master key from the configuration (the new one).
+/// `clea recover` : rouvre la clé de l'organisation avec la clé de secours et la reverrouille
+/// avec la clé maîtresse de la configuration (la nouvelle).
 ///
-/// The used recovery key is replaced by a new one: it sat in a file on the server, so it may
-/// have leaked. The old recovery copy and public key are overwritten in the same transaction,
-/// so the old key no longer opens anything in this database.
+/// La clé de secours utilisée est remplacée : elle est passée par un fichier sur le serveur,
+/// elle a donc pu fuiter. L'ancienne copie de secours et l'ancienne clé publique sont écrasées
+/// dans la même transaction : l'ancienne clé n'ouvre plus rien dans cette base.
 pub async fn recover(
     db: &PgPool,
     master_key: &str,
@@ -170,16 +171,16 @@ pub async fn recover(
             new_recovery_key: new_recovery.secret_display,
         });
     }
-    // Nothing is shown before the commit: a key displayed for a rolled-back change would be useless
+    // Rien n'est affiché avant le commit : une clé montrée pour un changement annulé ne servirait à rien
     tx.commit().await.map_err(db_error)?;
     Ok(recovered)
 }
 
-/// `clea new-recovery-key`: replaces the recovery key of every organization, using the
-/// master key to open the organization key. For a recovery key lost or never saved.
-/// Whoever has the master key and the database can already open everything, so this
-/// command gives no new power. It is not offered in the web interface on purpose:
-/// a stolen password must not be enough to create a recovery key.
+/// `clea new-recovery-key` : remplace la clé de secours de chaque organisation, en ouvrant la
+/// clé de l'organisation avec la clé maîtresse. Pour une clé de secours perdue ou jamais notée.
+/// Qui a la clé maîtresse et la base peut déjà tout ouvrir : cette commande ne donne aucun
+/// pouvoir en plus. Elle n'est pas proposée dans l'interface web exprès : un mot de passe volé
+/// ne doit pas suffire pour créer une clé de secours.
 pub async fn new_recovery_key(db: &PgPool, master_key: &str) -> Result<Vec<Renewed>, String> {
     let mut tx = db.begin().await.map_err(db_error)?;
     let rows = sqlx::query("SELECT id, name, locked_key FROM organizations FOR UPDATE")
@@ -228,13 +229,13 @@ pub async fn new_recovery_key(db: &PgPool, master_key: &str) -> Result<Vec<Renew
             new_recovery_key: new_recovery.secret_display,
         });
     }
-    // Same as recover: the new keys are shown only once they are saved
+    // Comme pour recover : les nouvelles clés ne s'affichent qu'une fois enregistrées
     tx.commit().await.map_err(db_error)?;
     Ok(renewed)
 }
 
-/// `clea rotate-key`: locks every organization key with a new master key, all or nothing.
-/// The recovery copies do not depend on the master key and stay as they are.
+/// `clea rotate-key` : reverrouille chaque clé d'organisation avec une nouvelle clé maîtresse,
+/// tout ou rien. Les copies de secours ne dépendent pas de la clé maîtresse et restent telles quelles.
 pub async fn rotate_key(
     db: &PgPool,
     current_key: &str,
@@ -288,7 +289,7 @@ pub async fn rotate_key(
     Ok(rows.len())
 }
 
-/// New recovery key pair, and the organization key locked for it.
+/// Nouvelle paire de clés de secours, et la clé de l'organisation verrouillée pour elle.
 fn renew_recovery(
     id: Uuid,
     key: &keys::OrgKey,
@@ -298,7 +299,7 @@ fn renew_recovery(
     Ok((new_recovery, locked))
 }
 
-/// Reads a key from a file, or from standard input when `path` is `-`.
+/// Lit une clé dans un fichier, ou sur l'entrée standard quand `path` vaut `-`.
 pub fn read_key_input(path: &str, what: &str) -> Result<Zeroizing<String>, String> {
     let mut content = Zeroizing::new(String::new());
     let result = if path == "-" {

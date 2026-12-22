@@ -8,13 +8,13 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css" />
   <style>
-    /* Entry page of a self-hosted instance: no marketing, just a way in. */
+    /* Page d'accueil d'une instance auto-hébergée : pas de marketing, juste une porte d'entrée. */
     .home {
       min-height: 100vh;
       display: flex; flex-direction: column;
       padding: 0 var(--px);
     }
-    .home__nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem; padding-top: 1.25rem; }
+    .home__nav { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.25rem; padding-top: 1.25rem; }
     .home__nav a {
       display: inline-flex; align-items: center; gap: 0.5rem;
       padding: 0.5rem 0.875rem; border-radius: 0.75rem;
@@ -22,6 +22,14 @@
       transition: background-color 0.2s, color 0.2s;
     }
     .home__nav a:hover { background: color-mix(in oklch, var(--muted) 70%, transparent); color: var(--fg); }
+    /* Lien vers Mon profil */
+    .home__nav a.home__profile {
+      color: var(--fg); font-size: 1rem; padding: 0.625rem 1.125rem;
+      border: 1px solid var(--frost-line);
+      background: color-mix(in oklch, var(--card) 70%, transparent);
+      backdrop-filter: blur(8px);
+    }
+    .home__nav a.home__profile:hover { background: color-mix(in oklch, var(--muted) 85%, transparent); }
     @media (prefers-reduced-motion: reduce) { .home__nav a { transition: none; } }
     .home__main {
       flex: 1;
@@ -32,8 +40,7 @@
     .home__logo { width: 3.5rem; height: 3.5rem; }
     .home__name { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.025em; }
     .home__tagline {
-      font-size: 0.8125rem; font-weight: 500;
-      text-transform: uppercase; letter-spacing: 0.06em;
+      font-size: 0.9375rem; font-weight: 500;
       color: var(--muted-fg);
     }
     .home__tagline b { font-weight: 700; color: var(--fg); }
@@ -42,6 +49,14 @@
       font-size: clamp(2.25rem, 6.5vw, 4.25rem);
       font-weight: 700; line-height: 1.08;
       letter-spacing: -0.025em; text-wrap: balance;
+      /* Dégradé du logo (contraste 4,2, minimum 3 pour un grand titre) */
+      background-image: linear-gradient(100deg, var(--brand-cyan), var(--brand-teal) 50%, var(--brand-pink));
+      -webkit-background-clip: text; background-clip: text;
+      color: transparent;
+    }
+    /* Contraste élevé : sans ça, le titre serait invisible */
+    @media (forced-colors: active) {
+      .home__title { background-image: none; color: CanvasText; }
     }
     .home__desc {
       max-width: 36rem;
@@ -64,7 +79,7 @@
 <body>
 <div class="page">
 
-  <div class="animated-bg" aria-hidden="true">
+  <div class="aurora-bg" aria-hidden="true">
     <div class="orb orb--cyan"></div>
     <div class="orb orb--pink"></div>
     <div class="orb orb--teal"></div>
@@ -89,21 +104,20 @@
         <p class="home__tagline"><b>C</b>onformité, <b>L</b>iberté, <b>É</b>quité, <b>A</b>ccessibilité</p>
       </div>
 
-      <h1 class="home__title">La conformité RGPD, enfin <span class="text-gradient" aria-hidden="true"><span id="typewriter-text"></span><span class="typewriter__cursor"></span></span><span class="sr-only">accessible</span>.</h1>
+      <h1 class="home__title">La conformité RGPD, libre et accessible</h1>
 
       <p class="home__desc">
         Comprendre tes obligations et les mettre en œuvre, pas à pas.
-        Tes données restent sur ce serveur.
+        Tes données restent sur ton serveur.
       </p>
 
       <a href="{{CTA_HREF}}" class="btn btn--primary btn--lg home__cta">
         {{CTA_LABEL}}
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
       </a>
     </main>
 
     <footer class="home__foot">
-      <span>Instance auto-hébergée · version {{CLEA_VERSION}}</span>
+      <span>Version {{CLEA_VERSION}}</span>
       <a href="https://citizenfive.fr/clea" target="_blank" rel="noreferrer">Site du projet<span class="sr-only"> (nouvel onglet)</span></a>
       <a href="https://github.com/Citizenfive-fr/Clea/" target="_blank" rel="noreferrer">Code source<span class="sr-only"> (nouvel onglet)</span></a>
       <a href="https://github.com/Citizenfive-fr/Clea/blob/main/LICENSE" target="_blank" rel="noreferrer">Licence AGPL-3.0<span class="sr-only"> (nouvel onglet)</span></a>
@@ -111,6 +125,5 @@
   </div>
 
 </div>
-<script src="/js/main.js"></script>
 </body>
 </html>

@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tableau de bord — Cléa</title>
+  <title>Tableau de bord - Cléa</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css">
   <style>
 
-    /* Score panel: the Cléa ring is the gauge */
+    /* Panneau du score : l'anneau de Cléa sert de jauge */
     .score {
       position: relative; overflow: hidden;
       display: grid; grid-template-columns: auto 1fr; gap: 2rem; align-items: center;
@@ -16,7 +16,7 @@
       background: var(--frost-surface);
       box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px 0 oklch(1 0 0 / 5%), 0 20px 40px -24px oklch(0 0 0 / 60%);
     }
-    /* A few still snowflakes */
+    /* Quelques flocons immobiles */
     .score::after {
       content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.5;
       background-image:
@@ -42,7 +42,6 @@
     }
     .journey__head { text-align: center; }
     .journey__title { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
-    .journey__progress { margin-top: 0.25rem; font-size: 0.875rem; color: var(--soft-fg); font-variant-numeric: tabular-nums; }
     .journey__source { text-align: center; font-size: 0.8125rem; color: var(--soft-fg); }
     .journey__source a { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
     /* Sans description sous les titres, les haltes sont plus courtes que dans Comprendre le RGPD :
@@ -64,7 +63,7 @@
 <body>
   <a href="#main" class="sr-only sr-only--focusable">Aller au contenu</a>
   <div class="page">
-    <div class="animated-bg" aria-hidden="true">
+    <div class="aurora-bg" aria-hidden="true">
       <div class="orb orb--cyan"></div>
       <div class="orb orb--pink"></div>
       <div class="orb orb--teal"></div>
@@ -76,39 +75,35 @@
       <main class="main" id="main">
         <div class="main__inner">
           <header class="page-intro">
-            <p class="label">Tableau de bord</p>
-            <h1 class="page-intro__title" id="greeting">Bonjour</h1>
-            <p class="page-intro__desc">Voici où en est la conformité de ton organisation.</p>
+            <h1 class="page-intro__title">Tableau de bord</h1>
+            <p class="page-intro__desc" id="greeting">Voici où en est la conformité de ton organisation.</p>
           </header>
 
           <section class="score" aria-labelledby="score-label">
-            <!-- L'anneau se remplit avec l'avancement : stroke-dasharray du remplissage = "<202 × part faite> 251".
-                 Calculé à partir des étapes du parcours plus bas (script en fin de page) -->
+            <!-- Anneau : rempli selon l'avancement (calculé par le script) -->
             <svg class="score__ring" width="120" height="120" viewBox="0 0 100 100" aria-hidden="true">
               <circle class="track" cx="50" cy="50" r="40" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="202 251" transform="rotate(35 50 50)"/>
-              <circle class="fill" id="score-fill" cx="50" cy="50" r="40" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="28.9 251" transform="rotate(35 50 50)"/>
+              <circle class="fill" id="score-fill" cx="50" cy="50" r="40" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="2 251" transform="rotate(35 50 50)"/>
               <circle class="dot" cx="50" cy="50" r="12"/>
             </svg>
             <div>
               <p class="label" id="score-label">Avancement de ta démarche</p>
-              <p class="score__value" id="score-value">14&nbsp;%</p>
-              <p class="score__sub" id="score-sub">1 étape sur 7 réalisée, d'après la méthode de la CNIL.</p>
+              <p class="score__value" id="score-value">1&nbsp;%</p>
+              <p class="score__sub" id="score-sub">Première étape : désigner un pilote.</p>
             </div>
           </section>
 
-          <!-- Seule « Installer Cléa » est cochée : les autres étapes le seront quand leurs
-               modules existeront (pas de fausse progression) -->
+          <!-- Installer Cléa : point de départ, pas compté dans l'avancement -->
           <section class="journey" aria-labelledby="journey-title">
             <header class="journey__head">
               <h2 class="journey__title" id="journey-title">Ta démarche de conformité</h2>
-              <p class="journey__progress" id="journey-progress">1 étape sur 7</p>
             </header>
             <div class="trail">
               <ol class="halts">
-                <li class="halt halt--done">
+                <li class="halt halt--done" data-start>
                   <span class="halt__ring" aria-hidden="true"></span>
                   <div class="halt__text">
-                    <span class="halt__num">01</span>
+                    <span class="halt__num">Départ</span>
                     <span class="halt__title">Installer Cléa</span>
                     <span class="halt__state">Fait</span>
                   </div>
@@ -116,7 +111,7 @@
                 <li class="halt halt--current" aria-current="step">
                   <span class="halt__ring" aria-hidden="true"></span>
                   <a href="/demarche/pilote" class="halt__text">
-                    <span class="halt__num">02</span>
+                    <span class="halt__num">1</span>
                     <span class="halt__title">Désigner un pilote</span>
                     <span class="halt__state">Prochaine étape</span>
                   </a>
@@ -124,7 +119,7 @@
                 <li class="halt halt--soon">
                   <span class="halt__ring" aria-hidden="true"></span>
                   <a href="/demarche/cartographier" class="halt__text">
-                    <span class="halt__num">03</span>
+                    <span class="halt__num">2</span>
                     <span class="halt__title">Cartographier tes traitements</span>
                     <span class="halt__state">À faire</span>
                   </a>
@@ -132,7 +127,7 @@
                 <li class="halt halt--soon">
                   <span class="halt__ring" aria-hidden="true"></span>
                   <a href="/demarche/prioriser" class="halt__text">
-                    <span class="halt__num">04</span>
+                    <span class="halt__num">3</span>
                     <span class="halt__title">Prioriser les actions</span>
                     <span class="halt__state">À faire</span>
                   </a>
@@ -140,7 +135,7 @@
                 <li class="halt halt--soon">
                   <span class="halt__ring" aria-hidden="true"></span>
                   <a href="/demarche/risques" class="halt__text">
-                    <span class="halt__num">05</span>
+                    <span class="halt__num">4</span>
                     <span class="halt__title">Gérer les risques</span>
                     <span class="halt__state">À faire</span>
                   </a>
@@ -148,7 +143,7 @@
                 <li class="halt halt--soon">
                   <span class="halt__ring" aria-hidden="true"></span>
                   <a href="/demarche/processus" class="halt__text">
-                    <span class="halt__num">06</span>
+                    <span class="halt__num">5</span>
                     <span class="halt__title">Organiser les processus internes</span>
                     <span class="halt__state">À faire</span>
                   </a>
@@ -156,7 +151,7 @@
                 <li class="halt halt--soon">
                   <span class="halt__ring" aria-hidden="true"></span>
                   <a href="/demarche/documenter" class="halt__text">
-                    <span class="halt__num">07</span>
+                    <span class="halt__num">6</span>
                     <span class="halt__title">Documenter la conformité</span>
                     <span class="halt__state">À faire</span>
                   </a>
@@ -170,17 +165,22 @@
     </div>
 
     <script>
-      // Avancement = part des étapes faites dans le parcours : une seule source, les étapes
+      // Avancement : 1 % une fois Cléa installé, 99 % au plus (la conformité ne s'arrête jamais)
       updateProgress();
       function updateProgress() {
-        const total = document.querySelectorAll('.journey .halt').length;
-        const done = document.querySelectorAll('.journey .halt--done').length;
-        if (!total) return;
-        const steps = `${done} étape${done > 1 ? 's' : ''} sur ${total}`;
-        document.getElementById('score-value').textContent = `${Math.round(done / total * 100)}\u00a0%`;
-        document.getElementById('score-fill').setAttribute('stroke-dasharray', `${(202 * done / total).toFixed(1)} 251`);
-        document.getElementById('score-sub').textContent = `${steps} réalisée${done > 1 ? 's' : ''}, d'après la méthode de la CNIL.`;
-        document.getElementById('journey-progress').textContent = steps;
+        const steps = document.querySelectorAll('.journey .halt:not([data-start])');
+        const done = document.querySelectorAll('.journey .halt--done:not([data-start])').length;
+        if (!steps.length) return;
+        const percent = 1 + Math.round(done / steps.length * 98);
+        const next = document.querySelector('.journey .halt--current .halt__title');
+        const nextStep = next ? next.textContent.toLowerCase() : '';
+        let sub;
+        if (done === 0) sub = `Première étape : ${nextStep}.`;
+        else if (done === steps.length) sub = 'Toutes les étapes sont faites. La conformité se maintient dans le temps.';
+        else sub = `${done} étape${done > 1 ? 's' : ''} sur ${steps.length} réalisée${done > 1 ? 's' : ''}. Prochaine étape : ${nextStep}.`;
+        document.getElementById('score-fill').setAttribute('stroke-dasharray', `${(202 * percent / 100).toFixed(1)} 251`);
+        document.getElementById('score-value').textContent = `${percent}\u00a0%`;
+        document.getElementById('score-sub').textContent = sub;
       }
 
       fetch('/api/auth/me')
@@ -188,7 +188,8 @@
         .then(u => {
           if (!u) return;
           const name = u.username || u.email.split('@')[0];
-          document.getElementById('greeting').textContent = `Bonjour, ${name}`;
+          document.getElementById('greeting').textContent =
+            `Bonjour ${name}, voici où en est la conformité de ton organisation.`;
         })
         .catch(() => window.location.href = '/login');
     </script>

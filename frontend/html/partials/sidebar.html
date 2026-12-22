@@ -7,17 +7,6 @@
         <nav aria-label="Navigation principale">
           <ul class="side__group">
             <li><a href="/app" class="side__link">Tableau de bord</a></li>
-            <li><a href="/profile" class="side__link">Mon profil</a></li>
-          </ul>
-        </nav>
-
-        <nav aria-labelledby="side-admin"{{TEAM_HIDDEN}}>
-          <p class="label side__label" id="side-admin">Administration</p>
-          <ul class="side__group">
-            <li><a href="/administration" class="side__link">Organisation</a></li>
-            <li><a href="/team" class="side__link">Équipe</a></li>
-            <li><a href="/sauvegardes" class="side__link">Sauvegardes</a></li>
-            <li{{OWNER_HIDDEN}}><a href="/administration/journal" class="side__link">Journal d'audit</a></li>
           </ul>
         </nav>
 
@@ -33,11 +22,33 @@
           </ul>
         </nav>
 
-        <nav aria-label="Ressources">
-          <p class="label side__label" aria-hidden="true">Ressources</p>
+        <nav aria-labelledby="side-resources">
+          <p class="label side__label" id="side-resources">Ressources</p>
           <ul class="side__group">
             <li><a href="/documentation" class="side__link">Comprendre le RGPD</a></li>
             <li><a href="/actualites" class="side__link">Actualités</a></li>
+          </ul>
+        </nav>
+
+        <nav aria-labelledby="side-admin"{{TEAM_HIDDEN}}>
+          <p class="label side__label" id="side-admin">Administration</p>
+          <ul class="side__group">
+            <li><a href="/administration" class="side__link">Organisation</a></li>
+            <li><a href="/team" class="side__link">Équipe</a></li>
+            <li><a href="/sauvegardes" class="side__link">Sauvegardes</a></li>
+            <li{{OWNER_HIDDEN}}><a href="/administration/journal" class="side__link">Journal d'audit</a></li>
+          </ul>
+        </nav>
+
+        <!-- Compte : tout en bas de la barre -->
+        <nav class="side__account" aria-label="Compte">
+          <ul class="side__group">
+            <li>
+              <a href="/profile" class="side__link side__me">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+                <span><span class="sr-only">Mon profil : </span>{{ACCOUNT_NAME}}</span>
+              </a>
+            </li>
           </ul>
         </nav>
       </aside>

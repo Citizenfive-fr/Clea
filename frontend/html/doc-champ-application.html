@@ -3,73 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quand le RGPD s'applique — Cléa</title>
+  <title>Le cadre général - Cléa</title>
   <meta name="description" content="Comprendre le champ d'application du RGPD : à qui ça s'adresse, ce que couvre le règlement, données personnelles et sensibles." />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/main.css" />
-  <style>
-    .doc-article {
-      max-width: 760px; margin: 0 auto; padding: 1rem 0 2rem;
-    }
-    .doc-article__back {
-      display: inline-flex; align-items: center; gap: 0.375rem;
-      font-size: 0.8rem; color: var(--soft-fg); margin-bottom: 2.5rem;
-      transition: color .15s;
-    }
-    .doc-article__back:hover { color: var(--fg); }
-    .doc-article__title {
-      margin: 0.5rem 0 2.5rem; font-size: clamp(1.5rem, 3vw, 1.875rem);
-      font-weight: 600; letter-spacing: -0.03em; line-height: 1.2;
-    }
-    .doc-block { margin-bottom: 2.5rem; }
-    .doc-block__h2 {
-      font-size: 1.15rem; font-weight: 700; color: var(--fg);
-      margin-bottom: 1rem; padding-bottom: .5rem;
-      border-bottom: 1px solid var(--frost-line);
-    }
-    .doc-block__h3 {
-      font-size: 1rem; font-weight: 600; color: var(--brand-teal);
-      margin: 1.25rem 0 .625rem;
-    }
-    .doc-p { font-size: .925rem; line-height: 1.75; color: var(--fg); margin-bottom: .75rem; }
-    .doc-def {
-      margin: .75rem 0 .75rem 1rem; padding-left: 1rem;
-      border-left: 2px solid var(--frost-line);
-    }
-    .doc-def__label {
-      font-size: .8rem; font-weight: 600; text-transform: uppercase;
-      letter-spacing: .06em; color: var(--muted-fg); margin-bottom: .25rem;
-    }
-    .doc-def__body { font-size: .9rem; line-height: 1.7; }
-    .doc-callout {
-      margin: 1rem 0; padding: 1rem 1.25rem; 
-      background: color-mix(in oklch, var(--brand-teal) 10%, transparent);
-      box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--brand-teal) 30%, transparent); border-radius: 1rem;
-    }
-    .doc-callout__label {
-      font-size: .75rem; font-weight: 700; text-transform: uppercase;
-      letter-spacing: .08em; color: var(--brand-teal); margin-bottom: .4rem;
-    }
-    .doc-callout__body { font-size: .9rem; line-height: 1.7; }
-    .doc-note {
-      margin: .75rem 0; padding: .75rem 1rem; 
-      background: var(--frost-surface); box-shadow: inset 0 0 0 1px var(--frost-line); border-radius: 1rem;
-      font-size: .85rem; line-height: 1.6; color: var(--muted-fg); font-style: italic;
-    }
-    .doc-link {
-      color: var(--brand-cyan); text-decoration: underline;
-      text-underline-offset: 3px; transition: color .15s;
-    }
-    .doc-link:hover { color: var(--brand-teal); }
-    .doc-divider { border: none; border-top: 1px solid var(--frost-line); margin: 2.5rem 0; }
-  </style>
 </head>
 <body>
 <a href="#doc-main" class="sr-only sr-only--focusable">Aller au contenu</a>
 
 <div class="page">
 
-  <div class="animated-bg" aria-hidden="true">
+  <div class="aurora-bg" aria-hidden="true">
     <div class="orb orb--cyan"></div>
     <div class="orb orb--pink"></div>
     <div class="orb orb--teal"></div>
@@ -81,16 +25,14 @@
     <article class="doc-article">
 
       <a href="/documentation" class="doc-article__back">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><path d="m12 5-7 7 7 7"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5"/><path d="m12 5-7 7 7 7"/></svg>
         Tous les thèmes
       </a>
 
-      <p class="label">Thème 01</p>
+      <p class="label">Thème 1</p>
       <h1 class="doc-article__title">Le cadre général</h1>
-
-      <!-- Bloc principal -->
       <div class="doc-block">
-        <p class="doc-p">Le règlement général sur la protection des données, autrement abrégé <a href="https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A02016R0679-20160504" target="_blank" rel="noreferrer" class="doc-link"><strong>RGPD</strong></a>, est applicable depuis 2018. Il impose un nombre important de règles à connaître et à respecter mais, avant de rentrer dans les détails, il faut comprendre son champ d'application, autrement dit dans quelle situation ce texte s'applique.</p>
+        <p class="doc-p">Le règlement général sur la protection des données, autrement abrégé <a href="https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A02016R0679-20160504" target="_blank" rel="noreferrer" class="doc-link"><strong>RGPD</strong><span class="sr-only"> (nouvel onglet)</span></a>, est applicable depuis 2018. Il impose un nombre important de règles à connaître et à respecter mais, avant de rentrer dans les détails, il faut comprendre son champ d'application, autrement dit dans quelle situation ce texte s'applique.</p>
 
         <div class="doc-def">
           <p class="doc-def__label">Quoi ?</p>
@@ -101,7 +43,7 @@
           <p class="doc-def__label">Où ?</p>
           <p class="doc-def__body">Dès lors que le responsable de traitement ou le sous-traitant se trouve sur le territoire de l'Union européenne, indépendamment de l'endroit où est fait le traitement, ou dès lors que la personne concernée se trouve sur le territoire de l'Union européenne, indépendamment de l'endroit où est réalisé le traitement, du moment que le traitement est lié à un service ou à un bien proposé à ces personnes, ou si le traitement est lié au suivi du comportement sur ce territoire de la personne concernée.</p>
 
-          <div class="doc-callout" style="margin-top:0.75rem">
+          <div class="doc-callout doc-mt-md">
             <p class="doc-callout__label">En clair et pour faire simple</p>
             <p class="doc-callout__body">Si vous collectez des données personnelles et qu'elles sont traitées de manière automatisée ou si elles sont destinées à être ou sont déjà dans un fichier ; le RGPD s'applique si vous êtes situé dans l'Union européenne, si vos clients s'y trouvent, ou si vous suivez le comportement de personnes qui se trouvent sur ce même territoire, peu importe où vous réalisez le traitement.</p>
           </div>
@@ -137,7 +79,7 @@
         <p class="doc-p">Au sens du RGPD, les <strong>fichiers</strong> sont "tout ensemble structuré de données à caractère personnel accessibles selon des critères déterminés". Les tableurs sont donc des fichiers, il en va de même pour les PDF ou même les feuilles papier.</p>
 
         <h3 class="doc-block__h3">Le RGPD et les autres textes</h3>
-        <p class="doc-p">Bien que le RGPD constitue le centre de la protection juridique en matière de données personnelles, il s'articule aussi avec d'autres textes en droit français, notamment <a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000886460" target="_blank" rel="noreferrer" class="doc-link"><strong>la loi Informatique et Libertés</strong></a> et <a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000038528420" target="_blank" rel="noreferrer" class="doc-link"><strong>son décret d'application</strong></a>. D'autres textes poursuivent le même objectif pour d'autres types de données, notamment les données non personnelles ou certaines catégories de données faisant l'objet d'une réglementation sectorielle spécifique.</p>
+        <p class="doc-p">Bien que le RGPD constitue le centre de la protection juridique en matière de données personnelles, il s'articule aussi avec d'autres textes en droit français, notamment <a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000886460" target="_blank" rel="noreferrer" class="doc-link"><strong>la loi Informatique et Libertés</strong><span class="sr-only"> (nouvel onglet)</span></a> et <a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000038528420" target="_blank" rel="noreferrer" class="doc-link"><strong>son décret d'application</strong><span class="sr-only"> (nouvel onglet)</span></a>. D'autres textes poursuivent le même objectif pour d'autres types de données, notamment les données non personnelles ou certaines catégories de données faisant l'objet d'une réglementation sectorielle spécifique.</p>
 
         <div class="doc-note">
           Nous ne traiterons avec cet outil <em>que des trois premiers textes mentionnés dans ce paragraphe.</em>
