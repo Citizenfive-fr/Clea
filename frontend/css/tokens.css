@@ -31,6 +31,7 @@
 
   /* --- Champs et messages (partagés par toutes les pages) --- */
   --field-bg:      oklch(0.14 0.015 240);       /* fond des champs de saisie   */
+  --field-line:    oklch(0.56 0.015 235);       /* contour des champs (contraste 3 au moins) */
   --danger-fg:     oklch(0.85 0.08 15);
   --success-bg:    oklch(0.20 0.06 155 / 60%);  /* message de succès           */
   --success-line:  oklch(0.45 0.1 155 / 60%);
