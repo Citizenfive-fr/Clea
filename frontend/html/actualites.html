@@ -141,7 +141,7 @@
             </div>
 
             <nav class="resources" aria-labelledby="res-title">
-              <span class="label" id="res-title">Ressources</span>
+              <span class="label" id="res-title">Liens utiles</span>
               <ul>
                 <li><a href="https://www.cnil.fr/fr/actualites" target="_blank" rel="noopener noreferrer"><small>CNIL</small><span>Actualités<span class="sr-only"> (nouvel onglet)</span></span></a></li>
                 <li><a href="https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines_en" target="_blank" rel="noopener noreferrer"><small>EDPB</small><span>Lignes directrices<span class="sr-only"> (nouvel onglet)</span></span></a></li>
@@ -172,7 +172,7 @@
       const bottom = document.querySelector('.news-side .resources').cloneNode(true);
       bottom.classList.add('resources--bottom');
       bottom.removeAttribute('aria-labelledby');
-      bottom.setAttribute('aria-label', 'Ressources (bas de page)');
+      bottom.setAttribute('aria-label', 'Liens utiles (bas de page)');
       bottom.querySelector('#res-title').removeAttribute('id');
       document.querySelector('.news-trail').append(bottom);
     }
