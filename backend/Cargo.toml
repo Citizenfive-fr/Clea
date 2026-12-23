@@ -1,6 +1,6 @@
 [package]
 name = "clea"
-version = "0.3.9"
+version = "0.3.10"
 license = "AGPL-3.0-only"
 edition = "2021"
 
