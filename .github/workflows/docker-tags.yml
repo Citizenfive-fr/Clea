@@ -1,0 +1,70 @@
+name: Docker tags
+
+# Pose les étiquettes Docker quand une release est publiée à la main :
+# - X.Y : dernière version stable de sa série
+# - latest : dernière version stable
+# - preversion : dernière version, stable ou non
+# « published » couvre toute publication, « released » une pré-version qui devient stable.
+on:
+  release:
+    types: [published, released]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE: ghcr.io/citizenfive-fr/clea
+
+# Une seule exécution à la fois, pour qu'une étiquette ne revienne pas en arrière
+concurrency: docker-tags
+
+jobs:
+  tags:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      PRERELEASE: ${{ github.event.release.prerelease }}
+    steps:
+      # Une étiquette ne revient jamais à une version plus ancienne
+      - name: Choose the tags
+        id: choose
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag inattendu : $TAG"; exit 1; }
+          FULL="${TAG#v}"
+          MINOR="${FULL%.*}"
+          # Une ligne « tag pré-version » par release. La version publiée est ajoutée, au cas où
+          # la liste de GitHub serait en retard.
+          LIST=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | "\(.tag_name) \(.prerelease)"')
+          LIST=$(printf '%s\n' "$LIST" "$TAG $PRERELEASE" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+ ' | sort -V)
+          newest() { awk -v start="$1" -v stable="$2" \
+            'index($1, start) == 1 && (!stable || $2 == "false") { last = $1 } END { print last }' <<< "$LIST"; }
+          TAGS=""
+          if [ "$PRERELEASE" = "false" ]; then
+            [ "$(newest "v${MINOR}." 1)" != "$TAG" ] || TAGS="$MINOR"
+            [ "$(newest v 1)" != "$TAG" ] || TAGS="$TAGS latest"
+          fi
+          [ "$(newest v 0)" != "$TAG" ] || TAGS="$TAGS preversion"
+          echo "Étiquettes à poser sur $FULL : ${TAGS:-aucune}"
+          echo "full=$FULL" >> "$GITHUB_OUTPUT"
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+
+      # Copie exacte : même empreinte, donc la signature Cosign de la version reste valable
+      - name: Move the tags
+        if: steps.choose.outputs.tags != ''
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FULL: ${{ steps.choose.outputs.full }}
+          TAGS: ${{ steps.choose.outputs.tags }}
+        run: |
+          trap 'docker logout "$REGISTRY" || true' EXIT
+          echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+          WANTED=$(docker buildx imagetools inspect "${IMAGE}:${FULL}" --format '{{.Manifest.Digest}}')
+          for NAME in $TAGS; do
+            docker buildx imagetools create --prefer-index=false -t "${IMAGE}:${NAME}" "${IMAGE}:${FULL}"
+            GOT=$(docker buildx imagetools inspect "${IMAGE}:${NAME}" --format '{{.Manifest.Digest}}')
+            [ -n "$WANTED" ] && [ "$WANTED" = "$GOT" ] || { echo "$NAME ne correspond pas à $FULL"; exit 1; }
+          done
