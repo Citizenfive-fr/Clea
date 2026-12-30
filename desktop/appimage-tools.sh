@@ -24,6 +24,7 @@ fetch)
     dir=${2:?dossier manquant}
     mkdir -p "$dir"
     tools | while read -r sum name url; do
+        [ "$url" != "-" ] || continue
         mkdir -p "$(dirname "$dir/$name")"
         curl -fsSL --proto '=https' -o "$dir/$name.part" "$url"
         if ! echo "$sum  $dir/$name.part" | sha256sum -c --quiet -; then
@@ -87,19 +88,19 @@ tauri)
         echo "tauri-cli $version attend linuxdeploy $commit et AppRun $apprun : mettre à jour $LIST" >&2
         exit 1
     fi
-    # Greffon GStreamer : adresse et empreinte écrites dans tauri-bundler
+    # Greffon GStreamer : inclus dans tauri-bundler, copié tel quel dans le cache
     gst="$tmp/tauri-bundler-$bundler/src/bundle/linux/gst_plugin.rs"
-    gst_url=$(grep -A1 'const PLUGIN_RELEASE_URL' "$gst" | sed -n 's/^ *"\(https:[^"]*\)".*/\1/p')
-    gst_sum=$(grep -A1 'const PLUGIN_SHA256_X86_64' "$gst" | sed -n 's/^ *"\([0-9A-Fa-f]*\)".*/\1/p' \
-        | tr 'A-F' 'a-f')
-    if [ -z "$gst_url" ] || [ -z "$gst_sum" ] \
+    gst_so="$tmp/tauri-bundler-$bundler/src/bundle/linux/gst-plugin/libgsttauriasset-x86_64.so"
+    if [ ! -f "$gst_so" ] \
+        || ! grep -q 'PLUGIN_X86_64: &\[u8\] = include_bytes!("gst-plugin/libgsttauriasset-x86_64.so")' "$gst" \
         || ! grep -q 'join("gstreamer-1.0").join(arch)' "$gst" \
         || ! grep -q 'PLUGIN_FILE_NAME: &str = "libgsttauriasset.so"' "$gst"; then
-        echo "Impossible de lire le greffon GStreamer attendu par tauri-bundler $bundler : à vérifier à la main" >&2
+        echo "Greffon GStreamer de tauri-bundler $bundler introuvable au même endroit : à vérifier à la main" >&2
         exit 1
     fi
-    if ! tools | grep -qxF "$gst_sum  gstreamer-1.0/x86_64/libgsttauriasset.so  $gst_url/libgsttauriasset-x86_64.so"; then
-        echo "tauri-cli $version attend le greffon GStreamer $gst_url ($gst_sum) : mettre à jour $LIST" >&2
+    gst_sum=$(sha256sum "$gst_so" | cut -d' ' -f1)
+    if ! tools | grep -qxF "$gst_sum  gstreamer-1.0/x86_64/libgsttauriasset.so  -"; then
+        echo "tauri-bundler $bundler contient un autre greffon GStreamer ($gst_sum) : mettre à jour $LIST" >&2
         exit 1
     fi
     echo "tauri-cli $version (tauri-bundler $bundler) : linuxdeploy $commit, AppRun $apprun et greffon GStreamer conformes à la liste"
@@ -109,7 +110,11 @@ update)
     trap 'rm -rf "$tmp"' EXIT
     {
         grep '^#' "$LIST"
-        tools | while read -r _ name url; do
+        tools | while read -r sum name url; do
+            if [ "$url" = "-" ]; then
+                printf '%s  %s  -\n' "$sum" "$name"
+                continue
+            fi
             curl -fsSL --proto '=https' -o "$tmp/tool" "$url"
             printf '%s  %s  %s\n' "$(sha256sum "$tmp/tool" | cut -d' ' -f1)" "$name" "$url"
         done

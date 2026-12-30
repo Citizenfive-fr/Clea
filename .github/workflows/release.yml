@@ -97,7 +97,7 @@ jobs:
       # Pas de FUSE dans le runner : les outils AppImage s'extraient à la place
       APPIMAGE_EXTRACT_AND_RUN: "1"
       # À mettre à jour à la main (pas suivi par Dependabot), avec desktop/appimage-tools.txt
-      TAURI_CLI_VERSION: 2.13.0
+      TAURI_CLI_VERSION: 2.13.1
       # OpenSSL 3.5 pour la signature SLH-DSA : le runner (Ubuntu 24.04) n'a que la 3.0.
       # La release prend la dernière 3.5.x et vérifie sa signature PGP : elle doit venir
       # du certificat d'OpenSSL ci-dessous (empreinte donnée sur openssl-library.org/source).
