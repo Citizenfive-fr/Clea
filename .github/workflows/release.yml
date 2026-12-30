@@ -39,7 +39,6 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag inattendu : $GITHUB_REF_NAME"; exit 1; }
           VERSION="${GITHUB_REF_NAME#v}"
           echo "full=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "minor=${VERSION%.*}" >> "$GITHUB_OUTPUT"
 
       # Jeton automatique de GitHub, limité à ce job (packages: write)
       - name: Log in to the registry
@@ -52,12 +51,11 @@ jobs:
           DOCKER_BUILDKIT: "0"
         run: docker build --tag "${IMAGE}:${{ steps.version.outputs.full }}" .
 
+      # Seulement X.Y.Z : les autres étiquettes sont posées par docker-tags.yml, à la publication
       - name: Push
         id: push
         env:
           FULL: ${{ steps.version.outputs.full }}
-          MINOR: ${{ steps.version.outputs.minor }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           docker push "${IMAGE}:${FULL}"
           # Signe l'image exacte qui a été poussée (son empreinte), pas un tag qui pourrait bouger.
@@ -65,12 +63,6 @@ jobs:
           DIGEST=$(docker manifest inspect --verbose "${IMAGE}:${FULL}" | jq -r '.Descriptor.digest')
           case "$DIGEST" in sha256:*) ;; *) echo "Image digest not found in the registry"; exit 1 ;; esac
           echo "ref=${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
-          if [ "$PRERELEASE" != "true" ]; then
-            for TAG in "$MINOR" latest; do
-              docker tag "${IMAGE}:${FULL}" "${IMAGE}:${TAG}"
-              docker push "${IMAGE}:${TAG}"
-            done
-          fi
 
       - name: Sign
         env:
